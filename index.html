@@ -67,11 +67,12 @@
       </div>
     </section>
     <section id="workload-summary" class="workload-summary" aria-label="Workspace insights" hidden>
-      <article class="insight-card focus">
+      <button id="focus-task-card" type="button" class="insight-card focus action-card" disabled>
         <span class="insight-label">Focus</span>
         <strong id="focus-task-title">No active tasks</strong>
         <small id="focus-task-meta">Your workspace is clear.</small>
-      </article>
+        <span id="focus-task-action" class="insight-action">No task selected</span>
+      </button>
       <article class="insight-card">
         <span class="insight-label">Priority load</span>
         <div class="priority-meter" aria-hidden="true">

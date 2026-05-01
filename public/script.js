@@ -18,6 +18,8 @@ let activeModalId = null;
 let lastFocusedElement = null;
 let isSignupMode = false;
 let pendingDeleteResolve = null;
+let currentFocusTaskId = null;
+let pendingScrollTaskId = null;
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -247,6 +249,12 @@ function renderTasks(data = []) {
     card.append(header, desc, meta, timestamps, actions);
     outputContainer.appendChild(card);
   });
+
+  if (pendingScrollTaskId) {
+    const taskId = pendingScrollTaskId;
+    pendingScrollTaskId = null;
+    requestAnimationFrame(() => scrollToTask(taskId));
+  }
 }
 
 function renderEmptyState(container) {
@@ -367,6 +375,7 @@ function renderWorkloadSummary(stats = {}) {
   const overdue = stats.overdue ?? 0;
   const dueSoon = stats.dueSoon ?? 0;
   const focusTask = stats.focusTask;
+  const focusCard = byId('focus-task-card');
 
   if (authToken) {
     byId('workspace-subtitle').textContent = total
@@ -376,11 +385,19 @@ function renderWorkloadSummary(stats = {}) {
 
   if (focusTask) {
     const isOverdue = focusTask.dueDate && getDueDateTime(focusTask.dueDate) < Date.now();
+    currentFocusTaskId = focusTask.id;
     byId('focus-task-title').textContent = focusTask.title;
     byId('focus-task-meta').textContent = `${capitalize(focusTask.priority || 'medium')} priority / ${getDueDateLabel(focusTask.dueDate, isOverdue)}`;
+    byId('focus-task-action').textContent = 'Jump to task';
+    focusCard.disabled = false;
+    focusCard.setAttribute('aria-label', `Jump to focus task: ${focusTask.title}`);
   } else {
+    currentFocusTaskId = null;
     byId('focus-task-title').textContent = 'No active tasks';
     byId('focus-task-meta').textContent = total ? 'Everything is complete.' : 'Your workspace is clear.';
+    byId('focus-task-action').textContent = 'No task selected';
+    focusCard.disabled = true;
+    focusCard.setAttribute('aria-label', 'No focus task available');
   }
 
   const byPriority = stats.byPriority || {};
@@ -760,6 +777,32 @@ function setTaskActionPending(id, isPending) {
   });
 }
 
+function scrollToTask(id) {
+  const card = document.querySelector(`[data-task-id="${id}"]`);
+  if (!card) return false;
+  card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  card.classList.add('spotlight');
+  window.setTimeout(() => card.classList.remove('spotlight'), 1500);
+  return true;
+}
+
+async function jumpToFocusTask() {
+  if (!currentFocusTaskId) return;
+  if (scrollToTask(currentFocusTaskId)) return;
+
+  pendingScrollTaskId = currentFocusTaskId;
+  clearTimeout(searchDebounceTimer);
+  currentSearch = '';
+  currentFilter = 'all';
+  currentPriorityFilter = 'all';
+  byId('search-input').value = '';
+  byId('filter-select').value = 'all';
+  byId('priority-filter-select').value = 'all';
+  setSearchClearVisibility();
+  syncControlState();
+  await fetchAndRenderTasks();
+}
+
 function requestDeleteConfirmation(title) {
   byId('delete-modal-description').textContent = `Remove "${title}" from this workspace?`;
   showModal('delete-modal');
@@ -963,6 +1006,7 @@ function wireEvents() {
   byId('auth-form').onsubmit = submitAuthForm;
   byId('demo-login-btn').onclick = loginDemoWorkspace;
   byId('auth-toggle-link').onclick = () => showAuthModal(!isSignupMode);
+  byId('focus-task-card').onclick = jumpToFocusTask;
   byId('cancel-delete-btn').onclick = () => closeDeleteModal(false);
   byId('confirm-delete-btn').onclick = () => closeDeleteModal(true);
   byId('logout-btn').onclick = async () => {

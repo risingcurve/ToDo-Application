@@ -28,7 +28,9 @@ test('main page is self-contained and exposes demo-ready controls', () => {
     'tab-count-overdue',
     'tab-count-due-soon',
     'stat-due-soon',
+    'focus-task-card',
     'focus-task-title',
+    'focus-task-action',
     'priority-high-bar',
     'visible-count',
     'title-count',
@@ -62,6 +64,8 @@ test('client script keeps modal keyboard behavior and safe CSV export', () => {
   assert.match(script, /function getViewContext/);
   assert.match(script, /function formatFilterLabel/);
   assert.match(script, /function setTaskActionPending/);
+  assert.match(script, /function scrollToTask/);
+  assert.match(script, /function jumpToFocusTask/);
   assert.match(script, /function updateTaskFormCounters/);
   assert.match(script, /function isTypingTarget/);
   assert.match(script, /lastFocusedElement/);
@@ -84,6 +88,8 @@ test('styles include presentation states for the prototype workflow', () => {
     '.stat-filter',
     '.workload-summary',
     '.insight-card',
+    '.action-card',
+    '.insight-action',
     '.priority-meter',
     '.field-heading',
     '.field-count',
@@ -97,6 +103,7 @@ test('styles include presentation states for the prototype workflow', () => {
     '.empty-state',
     '.search-clear-btn',
     '.output.is-pending',
+    '.output.spotlight',
     '.chip-remove',
     '.modal-open'
   ].forEach((selector) => {

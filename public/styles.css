@@ -401,11 +401,29 @@ button:disabled {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: linear-gradient(180deg, #fff, #f8fafc);
+  text-align: left;
 }
 
 .insight-card.focus {
   border-color: #bfdbfe;
   background: linear-gradient(135deg, #eff6ff, #fff);
+}
+
+.action-card {
+  width: 100%;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.16s, box-shadow 0.16s, transform 0.16s;
+}
+
+.action-card:hover:not(:disabled) {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-soft);
+  transform: translateY(-1px);
+}
+
+.action-card:disabled {
+  cursor: not-allowed;
 }
 
 .insight-label {
@@ -429,6 +447,12 @@ button:disabled {
   font-size: 0.86rem;
   font-weight: 650;
   overflow-wrap: anywhere;
+}
+
+.insight-action {
+  color: var(--accent);
+  font-size: 0.82rem;
+  font-weight: 800;
 }
 
 .priority-meter {
@@ -532,6 +556,10 @@ button:disabled {
   background: transparent;
   color: var(--text-muted);
   box-shadow: none;
+}
+
+.status-tab span {
+  white-space: nowrap;
 }
 
 .status-tab strong {
@@ -646,6 +674,10 @@ body[data-view="list"] .outputData {
 .output.is-pending {
   opacity: 0.72;
   pointer-events: none;
+}
+
+.output.spotlight {
+  animation: spotlightPulse 1.4s ease-out;
 }
 
 .output[data-priority="low"] {
@@ -1410,5 +1442,17 @@ body[data-view="list"] .task-actions {
 
   100% {
     background-position: -120% 0;
+  }
+}
+
+@keyframes spotlightPulse {
+  0%,
+  100% {
+    box-shadow: var(--shadow-soft);
+  }
+
+  18%,
+  72% {
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.18), var(--shadow);
   }
 }
