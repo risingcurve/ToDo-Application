@@ -293,6 +293,35 @@ function getDueDateTime(dueDate) {
   return new Date(dueDate).getTime();
 }
 
+function isDueSoonTask(task, now = Date.now()) {
+  if (!task.dueDate || task.completed) return false;
+  const dueTime = getDueDateTime(task.dueDate);
+  return dueTime >= now && dueTime <= now + 3 * 24 * 60 * 60 * 1000;
+}
+
+function getFocusTask(tasks, now = Date.now()) {
+  const priorityRank = { high: 0, medium: 1, low: 2 };
+  const activeTasks = tasks.filter(task => !task.completed);
+  if (!activeTasks.length) return null;
+
+  const [task] = activeTasks.sort((left, right) => {
+    const leftDue = getDueDateTime(left.dueDate);
+    const rightDue = getDueDateTime(right.dueDate);
+    const leftOverdue = left.dueDate && leftDue < now;
+    const rightOverdue = right.dueDate && rightDue < now;
+    if (leftOverdue !== rightOverdue) return leftOverdue ? -1 : 1;
+    if (leftDue !== rightDue) return leftDue - rightDue;
+    return (priorityRank[left.priority] ?? 1) - (priorityRank[right.priority] ?? 1);
+  });
+
+  return {
+    id: task.id,
+    title: task.title,
+    priority: task.priority,
+    dueDate: task.dueDate
+  };
+}
+
 function normalizeTaskForResponse(task) {
   const dueDateValidation = normalizeDueDate(task.dueDate);
   return {
@@ -569,7 +598,9 @@ app.get('/tasks/stats', requireAuth, (req, res) => {
     completed: tasks.filter(t => t.completed).length,
     active: tasks.filter(t => !t.completed).length,
     overdue: tasks.filter(t => !t.completed && t.dueDate && getDueDateTime(t.dueDate) < now).length,
-    byPriority
+    dueSoon: tasks.filter(t => isDueSoonTask(t, now)).length,
+    byPriority,
+    focusTask: getFocusTask(tasks, now)
   });
 });
 

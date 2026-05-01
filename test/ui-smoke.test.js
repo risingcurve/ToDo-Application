@@ -21,10 +21,17 @@ test('main page is self-contained and exposes demo-ready controls', () => {
     'search-input',
     'stats-summary',
     'progress-summary',
+    'workload-summary',
     'quick-add-btn',
     'view-list-btn',
     'tab-count-all',
     'tab-count-overdue',
+    'stat-due-soon',
+    'focus-task-title',
+    'priority-high-bar',
+    'visible-count',
+    'title-count',
+    'description-count',
     'demo-login-btn',
     'export-btn',
     'auth-modal',
@@ -48,8 +55,15 @@ test('client script keeps modal keyboard behavior and safe CSV export', () => {
   assert.match(script, /delete-modal-description/);
   assert.match(script, /tab-count-all/);
   assert.match(script, /function renderErrorState/);
+  assert.match(script, /function renderWorkloadSummary/);
+  assert.match(script, /function getViewContext/);
+  assert.match(script, /function setTaskActionPending/);
+  assert.match(script, /function updateTaskFormCounters/);
   assert.match(script, /function isTypingTarget/);
   assert.match(script, /lastFocusedElement/);
+  assert.match(script, /focusTask/);
+  assert.match(script, /dataset\.taskId/);
+  assert.match(script, /chip-remove/);
   assert.match(script, /if \(!authToken\) return;/);
   assert.match(script, /sessionStorage\.getItem/);
   assert.doesNotMatch(script, /localStorage\.(getItem|setItem)/);
@@ -63,6 +77,12 @@ test('styles include presentation states for the prototype workflow', () => {
 
   [
     '.stats-summary',
+    '.workload-summary',
+    '.insight-card',
+    '.priority-meter',
+    '.field-heading',
+    '.field-count',
+    '.auth-brand',
     '.status-tabs',
     '.view-toggle',
     '.progress-summary',
@@ -71,6 +91,8 @@ test('styles include presentation states for the prototype workflow', () => {
     '.toast',
     '.empty-state',
     '.search-clear-btn',
+    '.output.is-pending',
+    '.chip-remove',
     '.modal-open'
   ].forEach((selector) => {
     assert.match(styles, new RegExp(selector.replace('.', '\\.')));

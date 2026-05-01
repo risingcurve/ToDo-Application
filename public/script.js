@@ -110,6 +110,7 @@ function setTaskShellVisibility(isVisible) {
   document.querySelector('.task-controls').hidden = !isVisible;
   byId('stats-summary').hidden = !isVisible;
   byId('progress-summary').hidden = !isVisible;
+  byId('workload-summary').hidden = !isVisible;
   document.querySelector('.task-board').hidden = !isVisible;
   byId('add-task-btn').hidden = !isVisible;
   byId('quick-add-btn').hidden = !isVisible;
@@ -193,6 +194,7 @@ function renderTasks(data = []) {
     const isOverdue = task.dueDate && !task.completed && getDueDateTime(task.dueDate) < Date.now();
     card.className = `output ${task.completed ? 'completed' : ''} ${isOverdue ? 'overdue' : ''}`.trim();
     card.dataset.priority = task.priority || 'medium';
+    card.dataset.taskId = task.id;
 
     const badge = document.createElement('span');
     badge.className = `status-badge ${task.completed ? 'completed' : 'active'}`;
@@ -213,7 +215,7 @@ function renderTasks(data = []) {
     const priority = document.createElement('div');
     const priorityValue = task.priority || 'medium';
     priority.className = `task-priority priority-${priorityValue}`;
-    priority.textContent = `Priority: ${priorityValue.toUpperCase()}`;
+    priority.textContent = `${capitalize(priorityValue)} priority`;
 
     const dueDate = document.createElement('div');
     dueDate.className = 'task-due-date';
@@ -234,8 +236,8 @@ function renderTasks(data = []) {
         () => toggleComplete(task.id),
         `${task.completed ? 'Reopen' : 'Complete'} ${task.title}`
       ),
-      buildTaskButton('Delete', 'delete', () => confirmDelete(task), `Delete ${task.title}`),
-      buildTaskButton('Edit', 'edit', () => openEditModal(task), `Edit ${task.title}`)
+      buildTaskButton('Edit', 'edit', () => openEditModal(task), `Edit ${task.title}`),
+      buildTaskButton('Delete', 'delete', () => confirmDelete(task), `Delete ${task.title}`)
     );
 
     const meta = document.createElement('div');
@@ -344,16 +346,75 @@ function renderStats(stats = {}) {
   byId('stat-active').textContent = stats.active ?? 0;
   byId('stat-completed').textContent = completed;
   byId('stat-overdue').textContent = stats.overdue ?? 0;
+  byId('stat-due-soon').textContent = stats.dueSoon ?? 0;
   byId('stat-progress-label').textContent = `${progress}%`;
   byId('stat-progress-bar').style.width = `${progress}%`;
   byId('tab-count-all').textContent = total;
   byId('tab-count-active').textContent = stats.active ?? 0;
   byId('tab-count-completed').textContent = completed;
   byId('tab-count-overdue').textContent = stats.overdue ?? 0;
+  renderWorkloadSummary(stats);
 }
 
 function clearStats() {
-  renderStats({ total: 0, active: 0, completed: 0, overdue: 0 });
+  renderStats({ total: 0, active: 0, completed: 0, overdue: 0, dueSoon: 0, byPriority: {}, focusTask: null });
+}
+
+function renderWorkloadSummary(stats = {}) {
+  const total = stats.total ?? 0;
+  const active = stats.active ?? 0;
+  const overdue = stats.overdue ?? 0;
+  const dueSoon = stats.dueSoon ?? 0;
+  const focusTask = stats.focusTask;
+
+  if (authToken) {
+    byId('workspace-subtitle').textContent = total
+      ? `${active} active, ${overdue} overdue, ${dueSoon} due soon.`
+      : 'Your workspace is clear.';
+  }
+
+  if (focusTask) {
+    const isOverdue = focusTask.dueDate && getDueDateTime(focusTask.dueDate) < Date.now();
+    byId('focus-task-title').textContent = focusTask.title;
+    byId('focus-task-meta').textContent = `${capitalize(focusTask.priority || 'medium')} priority / ${getDueDateLabel(focusTask.dueDate, isOverdue)}`;
+  } else {
+    byId('focus-task-title').textContent = 'No active tasks';
+    byId('focus-task-meta').textContent = total ? 'Everything is complete.' : 'Your workspace is clear.';
+  }
+
+  const byPriority = stats.byPriority || {};
+  const high = byPriority.high ?? 0;
+  const medium = byPriority.medium ?? 0;
+  const low = byPriority.low ?? 0;
+  const priorityTotal = high + medium + low;
+  const highWidth = priorityTotal ? (high / priorityTotal) * 100 : 0;
+  const mediumWidth = priorityTotal ? (medium / priorityTotal) * 100 : 0;
+  const lowWidth = priorityTotal ? (low / priorityTotal) * 100 : 0;
+
+  byId('priority-high-bar').style.width = `${highWidth}%`;
+  byId('priority-medium-bar').style.width = `${mediumWidth}%`;
+  byId('priority-low-bar').style.width = `${lowWidth}%`;
+  byId('priority-summary-text').textContent = priorityTotal
+    ? `${high} high / ${medium} medium / ${low} low`
+    : 'No tasks yet.';
+
+  byId('visible-count').textContent = formatCount(currentTasks.length, 'task');
+  byId('view-context').textContent = getViewContext();
+}
+
+function formatCount(value, singular, plural = `${singular}s`) {
+  return `${value} ${value === 1 ? singular : plural}`;
+}
+
+function getViewContext() {
+  const parts = [];
+  if (currentFilter !== 'all') parts.push(`${capitalize(currentFilter)} status`);
+  if (currentPriorityFilter !== 'all') parts.push(`${capitalize(currentPriorityFilter)} priority`);
+  if (currentSearch.trim()) parts.push(`matching "${currentSearch.trim()}"`);
+  if (!parts.length) parts.push('All tasks');
+  const sortSelect = byId('sort-select');
+  const sortLabel = sortSelect?.selectedOptions?.[0]?.text || 'newest first';
+  return `${parts.join(', ')}, ${sortLabel.toLowerCase()}.`;
 }
 
 function openCreateModal() {
@@ -367,6 +428,7 @@ function openCreateModal() {
   byId('edit-due-date').value = '';
   byId('edit-priority').value = 'medium';
   byId('completed-checkbox-field').hidden = true;
+  updateTaskFormCounters();
   setFormError('');
   showModal('edit-modal');
   setTimeout(() => byId('edit-title').focus(), 100);
@@ -383,6 +445,7 @@ function openEditModal(task) {
   byId('edit-due-date').value = getDateInputValue(task.dueDate);
   byId('edit-priority').value = task.priority || 'medium';
   byId('completed-checkbox-field').hidden = false;
+  updateTaskFormCounters();
   setFormError('');
   showModal('edit-modal');
   setTimeout(() => byId('edit-title').focus(), 100);
@@ -473,10 +536,21 @@ function setFormSubmitting(isSubmitting) {
   button.textContent = isSubmitting ? 'Saving...' : isEditMode ? 'Save' : 'Add';
 }
 
+function updateTaskFormCounters() {
+  const titleLength = byId('edit-title').value.length;
+  const descriptionLength = byId('edit-desc').value.length;
+  const titleCount = byId('title-count');
+  const descriptionCount = byId('description-count');
+  titleCount.textContent = `${titleLength}/120`;
+  descriptionCount.textContent = `${descriptionLength}/1200`;
+  titleCount.classList.toggle('near-limit', titleLength >= 100);
+  descriptionCount.classList.toggle('near-limit', descriptionLength >= 1000);
+}
+
 function showAuthModal(isSignup = false) {
-  byId('auth-modal-title').textContent = isSignup ? 'Sign Up' : 'Login';
-  byId('auth-submit-btn').textContent = isSignup ? 'Sign Up' : 'Login';
-  byId('auth-toggle-link').textContent = isSignup ? 'Already have an account? Login' : "Don't have an account? Sign up";
+  byId('auth-modal-title').textContent = isSignup ? 'Create account' : 'Welcome back';
+  byId('auth-submit-btn').textContent = isSignup ? 'Create account' : 'Log in';
+  byId('auth-toggle-link').textContent = isSignup ? 'Already have an account? Log in' : "Don't have an account? Sign up";
   byId('auth-name-field').hidden = !isSignup;
   byId('auth-name').value = '';
   byId('auth-email').value = '';
@@ -504,7 +578,7 @@ function setAuthSubmitting(isSubmitting) {
   const demoButton = byId('demo-login-btn');
   submitButton.disabled = isSubmitting;
   demoButton.disabled = isSubmitting;
-  submitButton.textContent = isSubmitting ? 'Working...' : isSignupMode ? 'Sign Up' : 'Login';
+  submitButton.textContent = isSubmitting ? 'Working...' : isSignupMode ? 'Create account' : 'Log in';
 }
 
 function setAuth(token, name, email) {
@@ -653,25 +727,36 @@ async function loginDemoWorkspace() {
 }
 
 async function toggleComplete(id) {
-  setLoading(true);
+  setTaskActionPending(id, true);
   try {
     await fetchWithAuth(`${API_BASE}/tasks/${id}/toggle`, { method: 'PATCH' }).then(parseJsonResponse);
     await fetchAndRenderTasks();
   } catch (err) {
     showToast(err.message || 'Failed to update task.');
+    setTaskActionPending(id, false);
   }
 }
 
 async function confirmDelete(task) {
   if (!(await requestDeleteConfirmation(task.title))) return;
-  setLoading(true);
+  setTaskActionPending(task.id, true);
   try {
     await fetchWithAuth(`${API_BASE}/tasks/${task.id}`, { method: 'DELETE' }).then(parseJsonResponse);
     await fetchAndRenderTasks();
     showToast('Task deleted.');
   } catch (err) {
     showToast(err.message || 'Failed to delete task.');
+    setTaskActionPending(task.id, false);
   }
+}
+
+function setTaskActionPending(id, isPending) {
+  const card = document.querySelector(`[data-task-id="${id}"]`);
+  if (!card) return;
+  card.classList.toggle('is-pending', isPending);
+  card.querySelectorAll('.task-btn').forEach((button) => {
+    button.disabled = isPending;
+  });
 }
 
 function requestDeleteConfirmation(title) {
@@ -701,16 +786,61 @@ function updateFilterSortFeedback() {
   }
 
   const parts = [];
-  if (currentSearch.trim()) parts.push(`Search: "${currentSearch.trim()}"`);
-  if (currentFilter !== 'all') parts.push(`Status: ${capitalize(currentFilter)}`);
-  if (currentPriorityFilter !== 'all') parts.push(`Priority: ${capitalize(currentPriorityFilter)}`);
-  if (currentSort !== 'createdAt') parts.push(`Sort: ${byId('sort-select').selectedOptions[0].text}`);
+  if (currentSearch.trim()) {
+    parts.push({
+      text: `Search: "${currentSearch.trim()}"`,
+      clear() {
+        currentSearch = '';
+        byId('search-input').value = '';
+        setSearchClearVisibility();
+      }
+    });
+  }
+  if (currentFilter !== 'all') {
+    parts.push({
+      text: `Status: ${capitalize(currentFilter)}`,
+      clear() {
+        currentFilter = 'all';
+        byId('filter-select').value = 'all';
+        syncControlState();
+      }
+    });
+  }
+  if (currentPriorityFilter !== 'all') {
+    parts.push({
+      text: `Priority: ${capitalize(currentPriorityFilter)}`,
+      clear() {
+        currentPriorityFilter = 'all';
+        byId('priority-filter-select').value = 'all';
+      }
+    });
+  }
+  if (currentSort !== 'createdAt') {
+    parts.push({
+      text: `Sort: ${byId('sort-select').selectedOptions[0].text}`,
+      clear() {
+        currentSort = 'createdAt';
+        byId('sort-select').value = 'createdAt';
+      }
+    });
+  }
 
   feedback.innerHTML = '';
   parts.forEach((part) => {
-    const chip = document.createElement('span');
+    const chip = document.createElement('button');
+    chip.type = 'button';
     chip.className = 'active-chip';
-    chip.textContent = part;
+    chip.setAttribute('aria-label', `Remove ${part.text} filter`);
+    chip.textContent = part.text;
+    const remove = document.createElement('span');
+    remove.className = 'chip-remove';
+    remove.setAttribute('aria-hidden', 'true');
+    remove.textContent = '×';
+    chip.appendChild(remove);
+    chip.onclick = () => {
+      part.clear();
+      fetchAndRenderTasks();
+    };
     feedback.appendChild(chip);
   });
   feedback.style.display = parts.length ? 'block' : 'none';
@@ -815,6 +945,8 @@ function wireEvents() {
   byId('quick-add-btn').onclick = openCreateModal;
   byId('close-modal').onclick = closeEditModal;
   byId('task-form').onsubmit = submitTaskForm;
+  byId('edit-title').oninput = updateTaskFormCounters;
+  byId('edit-desc').oninput = updateTaskFormCounters;
   byId('auth-form').onsubmit = submitAuthForm;
   byId('demo-login-btn').onclick = loginDemoWorkspace;
   byId('auth-toggle-link').onclick = () => showAuthModal(!isSignupMode);

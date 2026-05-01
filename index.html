@@ -18,7 +18,7 @@
     </div>
     <div class="header-right">
       <span id="user-info" class="user-info"></span>
-      <button id="login-btn" class="ghost-btn" type="button" hidden>Login</button>
+      <button id="login-btn" class="ghost-btn" type="button" hidden>Log in</button>
       <button id="register-btn" class="primary-btn compact" type="button" hidden>Register</button>
       <button id="logout-btn" class="ghost-btn" type="button" title="Logout" aria-label="Logout" hidden>Log out</button>
     </div>
@@ -52,6 +52,10 @@
         <span class="stat-label">Overdue</span>
         <strong id="stat-overdue">0</strong>
       </div>
+      <div class="stat-card soon">
+        <span class="stat-label">Due soon</span>
+        <strong id="stat-due-soon">0</strong>
+      </div>
     </section>
     <section id="progress-summary" class="progress-summary" aria-label="Completion progress" hidden>
       <div>
@@ -61,6 +65,27 @@
       <div class="progress-track" aria-hidden="true">
         <span id="stat-progress-bar"></span>
       </div>
+    </section>
+    <section id="workload-summary" class="workload-summary" aria-label="Workspace insights" hidden>
+      <article class="insight-card focus">
+        <span class="insight-label">Focus</span>
+        <strong id="focus-task-title">No active tasks</strong>
+        <small id="focus-task-meta">Your workspace is clear.</small>
+      </article>
+      <article class="insight-card">
+        <span class="insight-label">Priority load</span>
+        <div class="priority-meter" aria-hidden="true">
+          <span id="priority-high-bar" class="priority-high"></span>
+          <span id="priority-medium-bar" class="priority-medium"></span>
+          <span id="priority-low-bar" class="priority-low"></span>
+        </div>
+        <small id="priority-summary-text">No tasks yet.</small>
+      </article>
+      <article class="insight-card">
+        <span class="insight-label">Current view</span>
+        <strong id="visible-count">0 tasks</strong>
+        <small id="view-context">All tasks, newest first.</small>
+      </article>
     </section>
     <section class="task-controls" aria-label="Task controls" hidden>
       <div class="search-shell">
@@ -112,12 +137,18 @@
       <h2 id="modal-title">Add Task</h2>
       <form id="task-form">
         <div class="input-field">
+          <div class="field-heading">
+            <label for="edit-title">Title</label>
+            <span id="title-count" class="field-count">0/120</span>
+          </div>
           <input type="text" id="edit-title" placeholder=" " required maxlength="120" autocomplete="off" />
-          <label for="edit-title">Title</label>
         </div>
         <div class="input-field">
+          <div class="field-heading">
+            <label for="edit-desc">Description</label>
+            <span id="description-count" class="field-count">0/1200</span>
+          </div>
           <textarea id="edit-desc" placeholder=" " required rows="3" maxlength="1200"></textarea>
-          <label for="edit-desc">Description</label>
         </div>
         <div class="input-field" id="completed-checkbox-field" hidden>
           <label for="edit-completed">Completed</label>
@@ -149,7 +180,14 @@
   <!-- Login/Signup Modal -->
   <div id="auth-modal" class="modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
     <div class="modal-overlay"></div>
-    <div class="modal-content glass" tabindex="-1">
+    <div class="modal-content glass auth-content" tabindex="-1">
+      <div class="auth-brand">
+        <span class="app-logo" aria-hidden="true">✓</span>
+        <div>
+          <strong>RisingCurve Tasks</strong>
+          <small>Workspace access</small>
+        </div>
+      </div>
       <h2 id="auth-modal-title">Login</h2>
       <form id="auth-form">
         <div class="input-field" id="auth-name-field" hidden>

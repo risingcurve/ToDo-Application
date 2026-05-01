@@ -175,7 +175,10 @@ test('authenticated task flow supports priority, due dates, filters, and stats',
   assert.equal(stats.body.active, 3);
   assert.equal(stats.body.completed, 1);
   assert.equal(stats.body.overdue, 1);
+  assert.equal(stats.body.dueSoon, 1);
   assert.equal(stats.body.byPriority.high, 1);
+  assert.equal(stats.body.focusTask.title, 'Overdue launch task');
+  assert.equal(stats.body.focusTask.priority, 'high');
 
   await request(app).get('/tasks/stats').set(bearerAuth).expect(200);
 
