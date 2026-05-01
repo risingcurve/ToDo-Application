@@ -346,6 +346,21 @@ function getDateInputValue(value) {
   return date.toISOString().slice(0, 10);
 }
 
+function getDateOffsetInputValue(offsetDays) {
+  const date = new Date();
+  date.setDate(date.getDate() + offsetDays);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function setDueDatePreset(offsetDays = null) {
+  byId('edit-due-date').value = Number.isInteger(offsetDays)
+    ? getDateOffsetInputValue(offsetDays)
+    : '';
+}
+
 function renderStats(stats = {}) {
   const total = stats.total ?? 0;
   const completed = stats.completed ?? 0;
@@ -1018,6 +1033,12 @@ function wireEvents() {
     button.onclick = () => {
       byId('edit-priority').value = button.dataset.priority;
       syncPriorityPicker();
+    };
+  });
+  document.querySelectorAll('.date-preset').forEach((button) => {
+    button.onclick = () => {
+      const offset = Number(button.dataset.dateOffset);
+      setDueDatePreset(Number.isInteger(offset) ? offset : null);
     };
   });
   byId('auth-form').onsubmit = submitAuthForm;

@@ -163,6 +163,12 @@
         <div class="input-field">
           <input type="date" id="edit-due-date" placeholder=" " />
           <label for="edit-due-date">Due date (optional)</label>
+          <div class="date-presets" aria-label="Due date presets">
+            <button type="button" class="date-preset" data-date-offset="0">Today</button>
+            <button type="button" class="date-preset" data-date-offset="1">Tomorrow</button>
+            <button type="button" class="date-preset" data-date-offset="7">Next week</button>
+            <button type="button" class="date-preset" data-date-clear="true">Clear</button>
+          </div>
         </div>
         <div class="input-field">
           <span id="priority-field-label" class="field-label">Priority</span>

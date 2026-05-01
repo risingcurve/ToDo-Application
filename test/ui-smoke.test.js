@@ -36,6 +36,7 @@ test('main page is self-contained and exposes demo-ready controls', () => {
     'title-count',
     'description-count',
     'priority-field-label',
+    'edit-due-date',
     'demo-login-btn',
     'export-btn',
     'auth-modal',
@@ -69,6 +70,8 @@ test('client script keeps modal keyboard behavior and safe CSV export', () => {
   assert.match(script, /function jumpToFocusTask/);
   assert.match(script, /function updateTaskFormCounters/);
   assert.match(script, /function syncPriorityPicker/);
+  assert.match(script, /function getDateOffsetInputValue/);
+  assert.match(script, /function setDueDatePreset/);
   assert.match(script, /function isTypingTarget/);
   assert.match(script, /lastFocusedElement/);
   assert.match(script, /focusTask/);
@@ -95,6 +98,8 @@ test('styles include presentation states for the prototype workflow', () => {
     '.priority-meter',
     '.priority-picker',
     '.priority-option',
+    '.date-presets',
+    '.date-preset',
     '.field-heading',
     '.field-count',
     '.auth-brand',
