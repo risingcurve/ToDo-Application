@@ -446,6 +446,7 @@ function openCreateModal() {
   byId('edit-due-date').value = '';
   byId('edit-priority').value = 'medium';
   byId('completed-checkbox-field').hidden = true;
+  syncPriorityPicker();
   updateTaskFormCounters();
   setFormError('');
   showModal('edit-modal');
@@ -463,6 +464,7 @@ function openEditModal(task) {
   byId('edit-due-date').value = getDateInputValue(task.dueDate);
   byId('edit-priority').value = task.priority || 'medium';
   byId('completed-checkbox-field').hidden = false;
+  syncPriorityPicker();
   updateTaskFormCounters();
   setFormError('');
   showModal('edit-modal');
@@ -563,6 +565,15 @@ function updateTaskFormCounters() {
   descriptionCount.textContent = `${descriptionLength}/1200`;
   titleCount.classList.toggle('near-limit', titleLength >= 100);
   descriptionCount.classList.toggle('near-limit', descriptionLength >= 1000);
+}
+
+function syncPriorityPicker() {
+  const value = byId('edit-priority').value || 'medium';
+  document.querySelectorAll('.priority-option').forEach((button) => {
+    const isActive = button.dataset.priority === value;
+    button.classList.toggle('active', isActive);
+    button.setAttribute('aria-pressed', String(isActive));
+  });
 }
 
 function showAuthModal(isSignup = false) {
@@ -1003,6 +1014,12 @@ function wireEvents() {
   byId('task-form').onsubmit = submitTaskForm;
   byId('edit-title').oninput = updateTaskFormCounters;
   byId('edit-desc').oninput = updateTaskFormCounters;
+  document.querySelectorAll('.priority-option').forEach((button) => {
+    button.onclick = () => {
+      byId('edit-priority').value = button.dataset.priority;
+      syncPriorityPicker();
+    };
+  });
   byId('auth-form').onsubmit = submitAuthForm;
   byId('demo-login-btn').onclick = loginDemoWorkspace;
   byId('auth-toggle-link').onclick = () => showAuthModal(!isSignupMode);

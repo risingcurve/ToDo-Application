@@ -165,12 +165,26 @@
           <label for="edit-due-date">Due date (optional)</label>
         </div>
         <div class="input-field">
-          <span class="field-label">Priority</span>
-          <select id="edit-priority" class="inline-select">
+          <span id="priority-field-label" class="field-label">Priority</span>
+          <select id="edit-priority" class="sr-only" aria-labelledby="priority-field-label">
             <option value="low">Low</option>
             <option value="medium">Medium</option>
             <option value="high">High</option>
           </select>
+          <div class="priority-picker" role="group" aria-labelledby="priority-field-label">
+            <button type="button" class="priority-option" data-priority="low" aria-pressed="false">
+              <span class="priority-dot" aria-hidden="true"></span>
+              Low
+            </button>
+            <button type="button" class="priority-option" data-priority="medium" aria-pressed="true">
+              <span class="priority-dot" aria-hidden="true"></span>
+              Medium
+            </button>
+            <button type="button" class="priority-option" data-priority="high" aria-pressed="false">
+              <span class="priority-dot" aria-hidden="true"></span>
+              High
+            </button>
+          </div>
         </div>
         <div class="action-btn">
           <button id="save-edit-btn" type="submit">Save</button>

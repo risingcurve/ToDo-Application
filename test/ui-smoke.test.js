@@ -35,6 +35,7 @@ test('main page is self-contained and exposes demo-ready controls', () => {
     'visible-count',
     'title-count',
     'description-count',
+    'priority-field-label',
     'demo-login-btn',
     'export-btn',
     'auth-modal',
@@ -67,6 +68,7 @@ test('client script keeps modal keyboard behavior and safe CSV export', () => {
   assert.match(script, /function scrollToTask/);
   assert.match(script, /function jumpToFocusTask/);
   assert.match(script, /function updateTaskFormCounters/);
+  assert.match(script, /function syncPriorityPicker/);
   assert.match(script, /function isTypingTarget/);
   assert.match(script, /lastFocusedElement/);
   assert.match(script, /focusTask/);
@@ -91,6 +93,8 @@ test('styles include presentation states for the prototype workflow', () => {
     '.action-card',
     '.insight-action',
     '.priority-meter',
+    '.priority-picker',
+    '.priority-option',
     '.field-heading',
     '.field-count',
     '.auth-brand',

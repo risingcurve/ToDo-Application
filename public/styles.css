@@ -1116,6 +1116,57 @@ body[data-view="list"] .task-actions {
   min-height: 96px;
 }
 
+.priority-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.priority-option {
+  min-width: 0;
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-weight: 800;
+}
+
+.priority-option:hover {
+  background: var(--surface-muted);
+}
+
+.priority-option.active {
+  color: var(--text);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.11);
+}
+
+.priority-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--text-soft);
+}
+
+.priority-option[data-priority="low"] .priority-dot {
+  background: var(--success);
+}
+
+.priority-option[data-priority="medium"] .priority-dot {
+  background: #d97706;
+}
+
+.priority-option[data-priority="high"] .priority-dot {
+  background: var(--danger);
+}
+
 .input-field input:focus,
 .input-field textarea:focus,
 .inline-select:focus {
