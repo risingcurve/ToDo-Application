@@ -9,7 +9,7 @@ const PORT = process.env.PORT || 3000;
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 const TASK_PRIORITIES = ["low", "medium", "high"];
-const TASK_FILTERS = ["active", "completed", "overdue"];
+const TASK_FILTERS = ["active", "completed", "overdue", "dueSoon"];
 const TASK_SORTS = ["createdAt", "updatedAt", "title", "dueDate", "priority"];
 const TITLE_MAX_LENGTH = 120;
 const DESCRIPTION_MAX_LENGTH = 1200;
@@ -557,6 +557,10 @@ app.get('/tasks', requireAuth, (req, res) => {
   if (filter === 'overdue') {
     const now = Date.now();
     tasks = tasks.filter(t => !t.completed && t.dueDate && getDueDateTime(t.dueDate) < now);
+  }
+  if (filter === 'dueSoon') {
+    const now = Date.now();
+    tasks = tasks.filter(t => isDueSoonTask(t, now));
   }
   if (priority) {
     const priorityValidation = validatePriority(priority);

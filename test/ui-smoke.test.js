@@ -26,6 +26,7 @@ test('main page is self-contained and exposes demo-ready controls', () => {
     'view-list-btn',
     'tab-count-all',
     'tab-count-overdue',
+    'tab-count-due-soon',
     'stat-due-soon',
     'focus-task-title',
     'priority-high-bar',
@@ -40,6 +41,8 @@ test('main page is self-contained and exposes demo-ready controls', () => {
     assert.match(html, new RegExp(`id="${id}"`));
   });
   assert.match(html, /class="status-tabs"/);
+  assert.match(html, /class="stat-card stat-filter"/);
+  assert.match(html, /data-filter="dueSoon"/);
   assert.match(html, /data-view="grid"/);
   assert.match(html, /role="dialog"/);
   assert.match(html, /aria-modal="true"/);
@@ -57,6 +60,7 @@ test('client script keeps modal keyboard behavior and safe CSV export', () => {
   assert.match(script, /function renderErrorState/);
   assert.match(script, /function renderWorkloadSummary/);
   assert.match(script, /function getViewContext/);
+  assert.match(script, /function formatFilterLabel/);
   assert.match(script, /function setTaskActionPending/);
   assert.match(script, /function updateTaskFormCounters/);
   assert.match(script, /function isTypingTarget/);
@@ -77,6 +81,7 @@ test('styles include presentation states for the prototype workflow', () => {
 
   [
     '.stats-summary',
+    '.stat-filter',
     '.workload-summary',
     '.insight-card',
     '.priority-meter',

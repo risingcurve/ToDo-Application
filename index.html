@@ -36,26 +36,26 @@
     </section>
 
     <section id="stats-summary" class="stats-summary" aria-label="Task summary" hidden>
-      <div class="stat-card">
+      <button type="button" class="stat-card stat-filter" data-filter="all" aria-pressed="true">
         <span class="stat-label">Total</span>
         <strong id="stat-total">0</strong>
-      </div>
-      <div class="stat-card">
+      </button>
+      <button type="button" class="stat-card stat-filter" data-filter="active" aria-pressed="false">
         <span class="stat-label">Active</span>
         <strong id="stat-active">0</strong>
-      </div>
-      <div class="stat-card">
+      </button>
+      <button type="button" class="stat-card stat-filter" data-filter="completed" aria-pressed="false">
         <span class="stat-label">Completed</span>
         <strong id="stat-completed">0</strong>
-      </div>
-      <div class="stat-card urgent">
+      </button>
+      <button type="button" class="stat-card stat-filter urgent" data-filter="overdue" aria-pressed="false">
         <span class="stat-label">Overdue</span>
         <strong id="stat-overdue">0</strong>
-      </div>
-      <div class="stat-card soon">
+      </button>
+      <button type="button" class="stat-card stat-filter soon" data-filter="dueSoon" aria-pressed="false">
         <span class="stat-label">Due soon</span>
         <strong id="stat-due-soon">0</strong>
-      </div>
+      </button>
     </section>
     <section id="progress-summary" class="progress-summary" aria-label="Completion progress" hidden>
       <div>
@@ -94,12 +94,14 @@
       <div class="status-tabs" role="group" aria-label="Filter tasks by status">
         <button type="button" class="status-tab active" data-filter="all" aria-pressed="true"><span>All</span><strong id="tab-count-all">0</strong></button>
         <button type="button" class="status-tab" data-filter="overdue" aria-pressed="false"><span>Overdue</span><strong id="tab-count-overdue">0</strong></button>
+        <button type="button" class="status-tab" data-filter="dueSoon" aria-pressed="false"><span>Due soon</span><strong id="tab-count-due-soon">0</strong></button>
         <button type="button" class="status-tab" data-filter="active" aria-pressed="false"><span>Active</span><strong id="tab-count-active">0</strong></button>
         <button type="button" class="status-tab" data-filter="completed" aria-pressed="false"><span>Completed</span><strong id="tab-count-completed">0</strong></button>
       </div>
       <select id="filter-select" class="sr-only" aria-label="Filter tasks by status">
         <option value="all">All</option>
         <option value="overdue">Overdue</option>
+        <option value="dueSoon">Due soon</option>
         <option value="active">Active</option>
         <option value="completed">Completed</option>
       </select>

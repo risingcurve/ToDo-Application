@@ -295,6 +295,26 @@ button:disabled {
   min-height: 96px;
   padding: 14px;
   box-shadow: var(--shadow-soft);
+  text-align: left;
+  cursor: default;
+}
+
+.stat-filter {
+  width: 100%;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.16s, box-shadow 0.16s, transform 0.16s;
+}
+
+.stat-filter:hover {
+  border-color: #bfdbfe;
+  box-shadow: var(--shadow);
+  transform: translateY(-1px);
+}
+
+.stat-filter.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.11), var(--shadow-soft);
 }
 
 .stat-card.urgent {

@@ -353,6 +353,7 @@ function renderStats(stats = {}) {
   byId('tab-count-active').textContent = stats.active ?? 0;
   byId('tab-count-completed').textContent = completed;
   byId('tab-count-overdue').textContent = stats.overdue ?? 0;
+  byId('tab-count-due-soon').textContent = stats.dueSoon ?? 0;
   renderWorkloadSummary(stats);
 }
 
@@ -408,7 +409,7 @@ function formatCount(value, singular, plural = `${singular}s`) {
 
 function getViewContext() {
   const parts = [];
-  if (currentFilter !== 'all') parts.push(`${capitalize(currentFilter)} status`);
+  if (currentFilter !== 'all') parts.push(`${formatFilterLabel(currentFilter)} status`);
   if (currentPriorityFilter !== 'all') parts.push(`${capitalize(currentPriorityFilter)} priority`);
   if (currentSearch.trim()) parts.push(`matching "${currentSearch.trim()}"`);
   if (!parts.length) parts.push('All tasks');
@@ -798,7 +799,7 @@ function updateFilterSortFeedback() {
   }
   if (currentFilter !== 'all') {
     parts.push({
-      text: `Status: ${capitalize(currentFilter)}`,
+      text: `Status: ${formatFilterLabel(currentFilter)}`,
       clear() {
         currentFilter = 'all';
         byId('filter-select').value = 'all';
@@ -848,6 +849,13 @@ function updateFilterSortFeedback() {
 
 function capitalize(value) {
   return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+function formatFilterLabel(value) {
+  const labels = {
+    dueSoon: 'Due soon'
+  };
+  return labels[value] || capitalize(value);
 }
 
 function exportCurrentTasks() {
@@ -923,6 +931,11 @@ function syncControlState() {
     button.classList.toggle('active', isActive);
     button.setAttribute('aria-pressed', String(isActive));
   });
+  document.querySelectorAll('.stat-filter').forEach((button) => {
+    const isActive = button.dataset.filter === currentFilter;
+    button.classList.toggle('active', isActive);
+    button.setAttribute('aria-pressed', String(isActive));
+  });
   [
     ['view-grid-btn', currentView === 'grid'],
     ['view-list-btn', currentView === 'list']
@@ -967,6 +980,9 @@ function wireEvents() {
     setStatusFilter(event.target.value);
   };
   document.querySelectorAll('.status-tab').forEach((button) => {
+    button.onclick = () => setStatusFilter(button.dataset.filter);
+  });
+  document.querySelectorAll('.stat-filter').forEach((button) => {
     button.onclick = () => setStatusFilter(button.dataset.filter);
   });
   byId('priority-filter-select').onchange = (event) => {

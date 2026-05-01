@@ -188,6 +188,12 @@ test('authenticated task flow supports priority, due dates, filters, and stats',
     .expect(200);
   assert.deepEqual(overdue.body.map(task => task.title), ['Overdue launch task']);
 
+  const dueSoon = await request(app)
+    .get('/tasks?filter=dueSoon')
+    .set(auth)
+    .expect(200);
+  assert.deepEqual(dueSoon.body.map(task => task.title), ['Future low-priority task']);
+
   const highPriority = await request(app)
     .get('/tasks?priority=high')
     .set(auth)
