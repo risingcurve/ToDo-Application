@@ -68,6 +68,8 @@ test('client script keeps modal keyboard behavior and safe CSV export', () => {
   assert.match(script, /function setTaskActionPending/);
   assert.match(script, /function scrollToTask/);
   assert.match(script, /function jumpToFocusTask/);
+  assert.match(script, /function hasActiveFilters/);
+  assert.match(script, /function updateToolbarAvailability/);
   assert.match(script, /function updateTaskFormCounters/);
   assert.match(script, /function syncPriorityPicker/);
   assert.match(script, /function getDateOffsetInputValue/);

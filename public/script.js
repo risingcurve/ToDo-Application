@@ -185,6 +185,7 @@ function renderTasks(data = []) {
   const outputContainer = document.querySelector('.outputData');
   outputContainer.innerHTML = '';
   updateFilterSortFeedback();
+  updateToolbarAvailability();
 
   if (!currentTasks.length) {
     renderEmptyState(outputContainer);
@@ -914,6 +915,23 @@ function updateFilterSortFeedback() {
     feedback.appendChild(chip);
   });
   feedback.style.display = parts.length ? 'block' : 'none';
+  updateToolbarAvailability();
+}
+
+function hasActiveFilters() {
+  return Boolean(
+    currentSearch.trim() ||
+    currentFilter !== 'all' ||
+    currentPriorityFilter !== 'all' ||
+    currentSort !== 'createdAt'
+  );
+}
+
+function updateToolbarAvailability() {
+  const clearButton = byId('clear-filters-btn');
+  const exportButton = byId('export-btn');
+  if (clearButton) clearButton.disabled = !hasActiveFilters();
+  if (exportButton) exportButton.disabled = currentTasks.length === 0;
 }
 
 function capitalize(value) {
@@ -1018,6 +1036,7 @@ function syncControlState() {
 function setSearchClearVisibility() {
   const button = document.querySelector('.search-clear-btn');
   if (button) button.hidden = !byId('search-input').value.trim();
+  updateToolbarAvailability();
 }
 
 function wireEvents() {
