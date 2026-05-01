@@ -1,206 +1,553 @@
-// // --------------------------------------------------------------------------
-
-// fetch("http://localhost:3000/todos/id",{
-//   method:"DELETE"
-// })
-
-// Remove old deleteDoneCallback and deleteTodo functions
-
-// // --------------------------------------------------------------------------
-
-// Utility to get API base URL (for deployment readiness)
 const API_BASE = window.location.origin;
 
-// State
+let authToken = getStoredAuth('token');
+let currentName = getStoredAuth('name');
+let currentEmail = getStoredAuth('email');
 let currentTodos = [];
 let currentFilter = 'all';
+let currentPriorityFilter = 'all';
 let currentSort = 'createdAt';
 let currentSearch = '';
+let currentView = getStoredAuth('viewMode') || 'grid';
 let editingTodoId = null;
-let isLoading = false;
 let isEditMode = false;
+let toastTimer = null;
+let fetchController = null;
+let searchDebounceTimer = null;
+let activeModalId = null;
+let lastFocusedElement = null;
+let isSignupMode = false;
+let pendingDeleteResolve = null;
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])'
+].join(',');
+
+function byId(id) {
+  return document.getElementById(id);
+}
+
+function getStoredAuth(key) {
+  try {
+    return sessionStorage.getItem(key);
+  } catch (err) {
+    return null;
+  }
+}
+
+function setStoredAuth(key, value) {
+  try {
+    sessionStorage.setItem(key, value);
+    localStorage.removeItem(key);
+  } catch (err) {
+    // Authentication still works for the current page load if browser storage is blocked.
+  }
+}
+
+function removeStoredAuth(key) {
+  try {
+    sessionStorage.removeItem(key);
+    localStorage.removeItem(key);
+  } catch (err) {
+    // Ignore storage failures; the in-memory auth state is already cleared.
+  }
+}
+
+function fetchWithAuth(url, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (authToken) headers.Authorization = authToken;
+  return fetch(url, { ...options, headers, mode: 'cors' });
+}
+
+async function parseJsonResponse(resp) {
+  const data = await resp.json().catch(() => ({}));
+  if (resp.status === 401) {
+    clearAuth();
+    showAuthModal(false);
+    throw new Error('Please log in again.');
+  }
+  if (!resp.ok) {
+    throw new Error(data.error || `Request failed with status ${resp.status}.`);
+  }
+  return data;
+}
+
+function showToast(message) {
+  const toast = byId('toast');
+  if (!toast) return;
+  toast.textContent = message;
+  toast.classList.add('visible');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('visible'), 2800);
+}
 
 function setLoading(loading) {
-  isLoading = loading;
   const outputContainer = document.querySelector('.outputData');
+  if (!outputContainer) return;
   if (loading) {
-    outputContainer.innerHTML = '<div class="loading-spinner"></div>';
+    outputContainer.innerHTML = '';
+    for (let i = 0; i < 3; i += 1) {
+      const skeleton = document.createElement('article');
+      skeleton.className = 'output skeleton-card';
+      skeleton.setAttribute('aria-hidden', 'true');
+      skeleton.innerHTML = [
+        '<div class="skeleton-line title"></div>',
+        '<div class="skeleton-line"></div>',
+        '<div class="skeleton-line short"></div>',
+        '<div class="skeleton-actions"><span></span><span></span><span></span></div>'
+      ].join('');
+      outputContainer.appendChild(skeleton);
+    }
   }
 }
 
-function fetchAndRenderTodos() {
-  if (!checkAuth()) return;
-  setLoading(true);
-  let url = `${API_BASE}/todos?filter=${currentFilter !== 'all' ? currentFilter : ''}&sort=${currentSort}`;
-  if (currentSearch) url += `&search=${encodeURIComponent(currentSearch)}`;
-  fetchWithAuth(url)
-    .then(resp => {
-      if (resp.status === 401) { clearAuth(); showAuthModal(false); return []; }
-      console.log(resp);
-      return resp.json();
-    })
-    .then(renderTodos)
-    .catch(err => alert(err.message));
+function setTodoShellVisibility(isVisible) {
+  document.querySelector('.todo-controls').hidden = !isVisible;
+  byId('stats-summary').hidden = !isVisible;
+  byId('progress-summary').hidden = !isVisible;
+  document.querySelector('.todo-board').hidden = !isVisible;
+  byId('add-todo-btn').hidden = !isVisible;
+  byId('quick-add-btn').hidden = !isVisible;
+  byId('workspace-subtitle').textContent = isVisible
+    ? `${currentName || 'Your'} workspace is ready.`
+    : 'Sign in to load your workspace.';
 }
 
-function renderTodos(data) {
-  setLoading(false);
-  currentTodos = data;
+function buildTodosUrl() {
+  const params = new URLSearchParams();
+  if (currentFilter !== 'all') params.set('filter', currentFilter);
+  if (currentPriorityFilter !== 'all') params.set('priority', currentPriorityFilter);
+  if (currentSearch.trim()) params.set('search', currentSearch.trim());
+  params.set('sort', currentSort);
+  return `${API_BASE}/todos?${params.toString()}`;
+}
+
+async function fetchAndRenderTodos({ showLoading = true } = {}) {
+  if (!checkAuth()) return;
+  if (fetchController) {
+    fetchController.abort();
+  }
+  const controller = new AbortController();
+  fetchController = controller;
+  if (showLoading) setLoading(true);
+  try {
+    const [todos, stats] = await Promise.all([
+      fetchWithAuth(buildTodosUrl(), { signal: controller.signal }).then(parseJsonResponse),
+      fetchWithAuth(`${API_BASE}/todos/stats`, { signal: controller.signal }).then(parseJsonResponse)
+    ]);
+    if (controller !== fetchController) return;
+    renderTodos(todos);
+    renderStats(stats);
+  } catch (err) {
+    if (err.name === 'AbortError') return;
+    renderErrorState(err.message || 'Unable to load todos.');
+    showToast(err.message || 'Unable to load todos.');
+  } finally {
+    if (controller === fetchController) {
+      fetchController = null;
+    }
+  }
+}
+
+function renderErrorState(message) {
   const outputContainer = document.querySelector('.outputData');
   outputContainer.innerHTML = '';
-  if (!data.length) {
-    outputContainer.innerHTML = '<div class="empty-state">No todos found.</div>';
+  const empty = document.createElement('div');
+  empty.className = 'empty-state';
+  const title = document.createElement('strong');
+  title.textContent = 'Unable to load tasks';
+  const detail = document.createElement('span');
+  detail.textContent = message;
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.className = 'primary-btn compact';
+  retry.textContent = 'Retry';
+  retry.onclick = () => fetchAndRenderTodos();
+  empty.append(title, detail, retry);
+  outputContainer.appendChild(empty);
+}
+
+function scheduleFetchAndRenderTodos(delay = 250) {
+  clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(() => fetchAndRenderTodos({ showLoading: false }), delay);
+}
+
+function renderTodos(data = []) {
+  currentTodos = Array.isArray(data) ? data : [];
+  const outputContainer = document.querySelector('.outputData');
+  outputContainer.innerHTML = '';
+  updateFilterSortFeedback();
+
+  if (!currentTodos.length) {
+    renderEmptyState(outputContainer);
     return;
   }
-  data.forEach(element => {
-    const card = document.createElement('div');
-    card.className = 'output' + (element.completed ? ' completed' : '');
-    // Status badge
+
+  currentTodos.forEach((todo) => {
+    const card = document.createElement('article');
+    const isOverdue = todo.dueDate && !todo.completed && getDueDateTime(todo.dueDate) < Date.now();
+    card.className = `output ${todo.completed ? 'completed' : ''} ${isOverdue ? 'overdue' : ''}`.trim();
+    card.dataset.priority = todo.priority || 'medium';
+
     const badge = document.createElement('span');
-    badge.className = 'status-badge ' + (element.completed ? 'completed' : 'active');
-    badge.textContent = element.completed ? 'Completed' : 'Active';
-    // Title
-    const title = document.createElement('p');
-    title.id = 'title';
-    title.textContent = element.title;
-    // Description
+    badge.className = `status-badge ${todo.completed ? 'completed' : 'active'}`;
+    badge.textContent = todo.completed ? 'Completed' : isOverdue ? 'Overdue' : 'Active';
+
+    const header = document.createElement('div');
+    header.className = 'todo-card-header';
+
+    const title = document.createElement('h2');
+    title.className = 'todo-title';
+    title.textContent = todo.title;
+    header.append(title, badge);
+
     const desc = document.createElement('p');
-    desc.id = 'desc';
-    desc.textContent = element.description;
-    // Timestamps
+    desc.className = 'todo-description';
+    desc.textContent = todo.description;
+
+    const priority = document.createElement('div');
+    const priorityValue = todo.priority || 'medium';
+    priority.className = `todo-priority priority-${priorityValue}`;
+    priority.textContent = `Priority: ${priorityValue.toUpperCase()}`;
+
+    const dueDate = document.createElement('div');
+    dueDate.className = 'todo-due-date';
+    dueDate.textContent = getDueDateLabel(todo.dueDate, isOverdue);
+    if (isOverdue) dueDate.classList.add('overdue');
+    if (!isOverdue && isDueSoon(todo.dueDate)) dueDate.classList.add('due-soon');
+
     const timestamps = document.createElement('div');
     timestamps.className = 'todo-timestamp';
-    timestamps.textContent = `Created: ${new Date(element.createdAt).toLocaleString()} | Updated: ${new Date(element.updatedAt).toLocaleString()}`;
-    // Actions
+    timestamps.textContent = `Created ${formatDateTime(todo.createdAt)} | Updated ${formatDateTime(todo.updatedAt)}`;
+
     const actions = document.createElement('div');
     actions.className = 'todo-actions';
-    // Edit
-    const editBtn = document.createElement('button');
-    editBtn.className = 'todo-btn edit';
-    editBtn.textContent = 'Edit';
-    editBtn.onclick = () => openEditModal(element);
-    // Delete
-    const deleteBtn = document.createElement('button');
-    deleteBtn.className = 'todo-btn delete';
-    deleteBtn.textContent = 'Delete';
-    deleteBtn.onclick = () => confirmDelete(element.id);
-    // Toggle Complete
-    const toggleBtn = document.createElement('button');
-    toggleBtn.className = 'todo-btn toggle';
-    toggleBtn.textContent = element.completed ? 'Mark Active' : 'Mark Complete';
-    toggleBtn.onclick = () => toggleComplete(element.id);
-    actions.append(editBtn, deleteBtn, toggleBtn);
-    // Assemble card
-    card.append(badge, title, desc, timestamps, actions);
-    document.querySelector('.outputData').appendChild(card);
+    actions.append(
+      buildTodoButton(
+        todo.completed ? 'Reopen' : 'Complete',
+        'toggle',
+        () => toggleComplete(todo.id),
+        `${todo.completed ? 'Reopen' : 'Complete'} ${todo.title}`
+      ),
+      buildTodoButton('Delete', 'delete', () => confirmDelete(todo), `Delete ${todo.title}`),
+      buildTodoButton('Edit', 'edit', () => openEditModal(todo), `Edit ${todo.title}`)
+    );
+
+    const meta = document.createElement('div');
+    meta.className = 'todo-meta';
+    meta.append(priority, dueDate);
+
+    card.append(header, desc, meta, timestamps, actions);
+    outputContainer.appendChild(card);
   });
-  updateFilterSortFeedback();
+}
+
+function renderEmptyState(container) {
+  const hasFilters = currentSearch.trim() || currentFilter !== 'all' || currentPriorityFilter !== 'all';
+  const empty = document.createElement('div');
+  empty.className = 'empty-state';
+  const title = document.createElement('strong');
+  title.textContent = hasFilters ? 'No matching tasks' : 'No tasks yet';
+  const message = document.createElement('span');
+  message.textContent = hasFilters ? 'Try clearing filters or searching for a different term.' : 'Create the first task for this workspace.';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = hasFilters ? 'ghost-btn compact' : 'primary-btn compact';
+  button.textContent = hasFilters ? 'Clear filters' : '+ New task';
+  button.onclick = hasFilters ? clearFilters : openCreateModal;
+  empty.append(title, message, button);
+  container.appendChild(empty);
+}
+
+function buildTodoButton(label, className, onClick, ariaLabel = label) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = `todo-btn ${className}`;
+  button.setAttribute('aria-label', ariaLabel);
+  button.textContent = label;
+  button.onclick = onClick;
+  return button;
+}
+
+function formatDate(value) {
+  if (!value) return 'Not set';
+  const date = parseDateValue(value);
+  if (Number.isNaN(date.getTime())) return 'Not set';
+  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(date);
+}
+
+function formatDateTime(value) {
+  if (!value) return 'Not set';
+  const date = parseDateValue(value);
+  if (Number.isNaN(date.getTime())) return 'Not set';
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit'
+  }).format(date);
+}
+
+function parseDateValue(value, endOfDay = false) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) {
+    const [year, month, day] = String(value).split('-').map(Number);
+    return new Date(year, month - 1, day, endOfDay ? 23 : 12, endOfDay ? 59 : 0, endOfDay ? 59 : 0, endOfDay ? 999 : 0);
+  }
+  return new Date(value);
+}
+
+function getDueDateTime(value) {
+  if (!value) return Number.MAX_SAFE_INTEGER;
+  return parseDateValue(value, true).getTime();
+}
+
+function getDueDateLabel(value, isOverdue = false) {
+  if (!value) return 'No due date';
+  const date = parseDateValue(value);
+  if (Number.isNaN(date.getTime())) return 'No due date';
+  const today = new Date();
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const startOfDue = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const dayDelta = Math.round((startOfDue - startOfToday) / (24 * 60 * 60 * 1000));
+  if (dayDelta === 0) return 'Due today';
+  if (dayDelta === 1) return 'Due tomorrow';
+  if (isOverdue) return `Overdue by ${Math.abs(dayDelta)}d`;
+  if (dayDelta > 1 && dayDelta <= 7) return `Due in ${dayDelta}d`;
+  return `Due ${formatDate(value)}`;
+}
+
+function isDueSoon(value) {
+  if (!value) return false;
+  const dueTime = getDueDateTime(value);
+  const now = Date.now();
+  return dueTime >= now && dueTime <= now + 3 * 24 * 60 * 60 * 1000;
+}
+
+function getDateInputValue(value) {
+  if (!value) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return value;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toISOString().slice(0, 10);
+}
+
+function renderStats(stats = {}) {
+  const total = stats.total ?? 0;
+  const completed = stats.completed ?? 0;
+  const progress = total ? Math.round((completed / total) * 100) : 0;
+  byId('stat-total').textContent = total;
+  byId('stat-active').textContent = stats.active ?? 0;
+  byId('stat-completed').textContent = completed;
+  byId('stat-overdue').textContent = stats.overdue ?? 0;
+  byId('stat-progress-label').textContent = `${progress}%`;
+  byId('stat-progress-bar').style.width = `${progress}%`;
+  byId('tab-count-all').textContent = total;
+  byId('tab-count-active').textContent = stats.active ?? 0;
+  byId('tab-count-completed').textContent = completed;
+  byId('tab-count-overdue').textContent = stats.overdue ?? 0;
+}
+
+function clearStats() {
+  renderStats({ total: 0, active: 0, completed: 0, overdue: 0 });
 }
 
 function openCreateModal() {
   isEditMode = false;
   editingTodoId = null;
-  document.getElementById('modal-title').textContent = 'Add To-Do';
-  document.getElementById('save-edit-btn').textContent = 'Add';
-  document.getElementById('edit-title').value = '';
-  document.getElementById('edit-desc').value = '';
-  document.getElementById('edit-completed').checked = false;
-  document.getElementById('completed-checkbox-field').style.display = 'none';
-  const modal = document.getElementById('edit-modal');
-  modal.setAttribute('aria-hidden', 'false');
-  modal.style.display = 'flex';
-  setTimeout(() => document.getElementById('edit-title').focus(), 100);
+  byId('modal-title').textContent = 'Add To-Do';
+  byId('save-edit-btn').textContent = 'Add';
+  byId('edit-title').value = '';
+  byId('edit-desc').value = '';
+  byId('edit-completed').checked = false;
+  byId('edit-due-date').value = '';
+  byId('edit-priority').value = 'medium';
+  byId('completed-checkbox-field').hidden = true;
+  setFormError('');
+  showModal('edit-modal');
+  setTimeout(() => byId('edit-title').focus(), 100);
 }
 
 function openEditModal(todo) {
   isEditMode = true;
   editingTodoId = todo.id;
-  document.getElementById('modal-title').textContent = 'Edit To-Do';
-  document.getElementById('save-edit-btn').textContent = 'Save';
-  document.getElementById('edit-title').value = todo.title;
-  document.getElementById('edit-desc').value = todo.description;
-  document.getElementById('edit-completed').checked = todo.completed;
-  document.getElementById('completed-checkbox-field').style.display = '';
-  const modal = document.getElementById('edit-modal');
+  byId('modal-title').textContent = 'Edit To-Do';
+  byId('save-edit-btn').textContent = 'Save';
+  byId('edit-title').value = todo.title;
+  byId('edit-desc').value = todo.description;
+  byId('edit-completed').checked = todo.completed;
+  byId('edit-due-date').value = getDateInputValue(todo.dueDate);
+  byId('edit-priority').value = todo.priority || 'medium';
+  byId('completed-checkbox-field').hidden = false;
+  setFormError('');
+  showModal('edit-modal');
+  setTimeout(() => byId('edit-title').focus(), 100);
+}
+
+function closeEditModal() {
+  hideModal('edit-modal');
+  editingTodoId = null;
+  isEditMode = false;
+  setFormSubmitting(false);
+  setFormError('');
+}
+
+function showModal(id) {
+  const modal = byId(id);
+  if (!document.querySelector('.modal[aria-hidden="false"]')) {
+    lastFocusedElement = document.activeElement;
+  }
+  activeModalId = id;
   modal.setAttribute('aria-hidden', 'false');
   modal.style.display = 'flex';
-  setTimeout(() => document.getElementById('edit-title').focus(), 100);
+  document.body.classList.add('modal-open');
 }
 
-// --- AUTH LOGIC ---
-let authToken = localStorage.getItem('token') || null;
-let currentName = localStorage.getItem('name') || null;
-let currentEmail = localStorage.getItem('email') || null;
+function hideModal(id, { restoreFocus = true } = {}) {
+  const modal = byId(id);
+  modal.setAttribute('aria-hidden', 'true');
+  modal.style.display = 'none';
+  if (activeModalId === id) activeModalId = null;
+  if (!document.querySelector('.modal[aria-hidden="false"]')) {
+    document.body.classList.remove('modal-open');
+    if (restoreFocus && isVisibleElement(lastFocusedElement)) {
+      lastFocusedElement.focus();
+    }
+    lastFocusedElement = null;
+  }
+}
+
+function getFocusableElements(container) {
+  return [...container.querySelectorAll(FOCUSABLE_SELECTOR)].filter(isVisibleElement);
+}
+
+function isVisibleElement(element) {
+  if (!element || !(element instanceof HTMLElement)) return false;
+  return !!(element.offsetWidth || element.offsetHeight || element.getClientRects().length);
+}
+
+function trapModalFocus(event) {
+  if (event.key !== 'Tab' || !activeModalId) return;
+  const modal = byId(activeModalId);
+  if (!modal || modal.getAttribute('aria-hidden') === 'true') return;
+
+  const focusableElements = getFocusableElements(modal);
+  if (!focusableElements.length) {
+    event.preventDefault();
+    modal.querySelector('.modal-content')?.focus();
+    return;
+  }
+
+  const firstElement = focusableElements[0];
+  const lastElement = focusableElements[focusableElements.length - 1];
+  const isLeavingBackward = event.shiftKey && (
+    document.activeElement === firstElement || !modal.contains(document.activeElement)
+  );
+  const isLeavingForward = !event.shiftKey && document.activeElement === lastElement;
+
+  if (isLeavingBackward || isLeavingForward) {
+    event.preventDefault();
+    (isLeavingBackward ? lastElement : firstElement).focus();
+  }
+}
+
+function isTypingTarget(element) {
+  if (!element) return false;
+  const tagName = element.tagName;
+  return element.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(tagName);
+}
+
+function setFormError(message) {
+  const formError = byId('todo-form-error');
+  formError.textContent = message;
+  formError.hidden = !message;
+}
+
+function setFormSubmitting(isSubmitting) {
+  const button = byId('save-edit-btn');
+  button.disabled = isSubmitting;
+  button.textContent = isSubmitting ? 'Saving...' : isEditMode ? 'Save' : 'Add';
+}
 
 function showAuthModal(isSignup = false) {
-  document.getElementById('auth-modal-title').textContent = isSignup ? 'Sign Up' : 'Login';
-  document.getElementById('auth-submit-btn').textContent = isSignup ? 'Sign Up' : 'Login';
-  document.getElementById('auth-toggle-link').textContent = isSignup ? 'Already have an account? Login' : "Don't have an account? Sign up";
-  document.getElementById('auth-error').style.display = 'none';
-  document.getElementById('auth-name-field').style.display = isSignup ? '' : 'none';
-  document.getElementById('auth-name').value = '';
-  document.getElementById('auth-email').value = '';
-  document.getElementById('auth-password').value = '';
-  document.getElementById('auth-modal').setAttribute('aria-hidden', 'false');
-  document.getElementById('auth-modal').style.display = 'flex';
-  setTimeout(() => document.getElementById(isSignup ? 'auth-name' : 'auth-email').focus(), 100);
-  document.body.classList.add('modal-open');
-  window.isSignupMode = isSignup;
+  byId('auth-modal-title').textContent = isSignup ? 'Sign Up' : 'Login';
+  byId('auth-submit-btn').textContent = isSignup ? 'Sign Up' : 'Login';
+  byId('auth-toggle-link').textContent = isSignup ? 'Already have an account? Login' : "Don't have an account? Sign up";
+  byId('auth-name-field').hidden = !isSignup;
+  byId('auth-name').value = '';
+  byId('auth-email').value = '';
+  byId('auth-password').value = '';
+  setAuthMessage('');
+  showModal('auth-modal');
+  isSignupMode = isSignup;
+  setTimeout(() => byId(isSignup ? 'auth-name' : 'auth-email').focus(), 100);
 }
-function closeAuthModal() {
-  document.getElementById('auth-modal').setAttribute('aria-hidden', 'true');
-  document.getElementById('auth-modal').style.display = 'none';
-  document.body.classList.remove('modal-open');
+
+function closeAuthModal(options = {}) {
+  if (!authToken) return;
+  hideModal('auth-modal', options);
 }
+
+function setAuthMessage(message, type = 'error') {
+  const messageEl = byId('auth-error');
+  messageEl.textContent = message;
+  messageEl.hidden = !message;
+  messageEl.classList.toggle('success', type === 'success');
+}
+
+function setAuthSubmitting(isSubmitting) {
+  const submitButton = byId('auth-submit-btn');
+  const demoButton = byId('demo-login-btn');
+  submitButton.disabled = isSubmitting;
+  demoButton.disabled = isSubmitting;
+  submitButton.textContent = isSubmitting ? 'Working...' : isSignupMode ? 'Sign Up' : 'Login';
+}
+
 function setAuth(token, name, email) {
   authToken = token;
   currentName = name;
   currentEmail = email;
-  localStorage.setItem('token', token);
-  localStorage.setItem('name', name);
-  localStorage.setItem('email', email);
-  document.getElementById('logout-btn').style.display = '';
-  document.getElementById('add-todo-btn').style.display = '';
-  document.querySelector('.outputData').style.display = '';
-  document.getElementById('user-info').textContent = `${name} (${email})`;
-  closeAuthModal();
+  setStoredAuth('token', token);
+  setStoredAuth('name', name);
+  setStoredAuth('email', email);
+  byId('user-info').textContent = `${name} (${email})`;
+  hideAuthButtons();
+  closeAuthModal({ restoreFocus: false });
   fetchAndRenderTodos();
 }
+
 function showAuthButtons() {
-  const loginBtn = document.getElementById('login-btn');
-  const registerBtn = document.getElementById('register-btn');
-  loginBtn.style.display = '';
-  registerBtn.style.display = '';
-  document.getElementById('logout-btn').style.display = 'none';
-  document.getElementById('add-todo-btn').style.display = 'none';
-  document.querySelector('.outputData').style.display = 'none';
-  // Always attach listeners when showing
-  loginBtn.onclick = function() {
-    console.log('Login button clicked');
-    showAuthModal(false);
-  };
-  registerBtn.onclick = function() {
-    console.log('Register button clicked');
-    showAuthModal(true);
-  };
+  byId('login-btn').hidden = false;
+  byId('register-btn').hidden = false;
+  byId('logout-btn').hidden = true;
+  byId('user-info').textContent = '';
+  setTodoShellVisibility(false);
 }
+
 function hideAuthButtons() {
-  document.getElementById('login-btn').style.display = 'none';
-  document.getElementById('register-btn').style.display = 'none';
-  document.getElementById('logout-btn').style.display = '';
-  document.getElementById('add-todo-btn').style.display = '';
-  document.querySelector('.outputData').style.display = '';
+  byId('login-btn').hidden = true;
+  byId('register-btn').hidden = true;
+  byId('logout-btn').hidden = false;
+  setTodoShellVisibility(true);
 }
+
 function clearAuth() {
   authToken = null;
   currentName = null;
   currentEmail = null;
-  localStorage.removeItem('token');
-  localStorage.removeItem('name');
-  localStorage.removeItem('email');
-  document.getElementById('user-info').textContent = '';
+  removeStoredAuth('token');
+  removeStoredAuth('name');
+  removeStoredAuth('email');
+  currentTodos = [];
+  clearStats();
+  document.querySelector('.outputData').innerHTML = '';
   showAuthButtons();
 }
+
 function checkAuth() {
   if (!authToken) {
     clearAuth();
@@ -211,292 +558,351 @@ function checkAuth() {
   return true;
 }
 
-// --- Modify fetches to use authToken ---
-function fetchWithAuth(url, options = {}) {
-  options.headers = options.headers || {};
-  if (authToken) options.headers['Authorization'] = authToken;
-  options.mode = 'cors';
-  return fetch(url, options);
-}
+async function submitTodoForm(event) {
+  event.preventDefault();
+  const title = byId('edit-title').value.trim();
+  const description = byId('edit-desc').value.trim();
+  const payload = {
+    title,
+    description,
+    completed: byId('edit-completed').checked,
+    dueDate: byId('edit-due-date').value,
+    priority: byId('edit-priority').value
+  };
 
-// --- Update fetchAndRenderTodos to use fetchWithAuth and checkAuth ---
-function fetchAndRenderTodos() {
-  if (!checkAuth()) return;
-  setLoading(true);
-  let url = `${API_BASE}/todos?filter=${currentFilter !== 'all' ? currentFilter : ''}&sort=${currentSort}`;
-  if (currentSearch) url += `&search=${encodeURIComponent(currentSearch)}`;
-  fetchWithAuth(url)
-    .then(resp => {
-      if (resp.status === 401) { clearAuth(); showAuthModal(false); return []; }
-      console.log(resp);
-      return resp.json();
-    })
-    .then(renderTodos)
-    .catch(err => alert(err.message));
-}
+  if (!title || !description) return setFormError('Title and description are required.');
+  if (title.length > 120) return setFormError('Title must be 120 characters or fewer.');
+  if (description.length > 1200) return setFormError('Description must be 1200 characters or fewer.');
 
-document.addEventListener('DOMContentLoaded', function() {
-  // Always set up these listeners first
-  document.getElementById('login-btn').onclick = function() {
-    console.log('Login button clicked');
-    showAuthModal(false);
-  };
-  document.getElementById('register-btn').onclick = function() {
-    console.log('Register button clicked');
-    showAuthModal(true);
-  };
-  document.getElementById('add-todo-btn').onclick = openCreateModal;
-  document.getElementById('close-modal').onclick = closeEditModal;
-  // Remove the onclick handler for save-edit-btn
-  document.getElementById('save-edit-btn').onclick = null;
-  // Add onsubmit handler for todo-form
-  document.getElementById('todo-form').onsubmit = function(e) {
-    e.preventDefault();
-    const title = document.getElementById('edit-title').value;
-    const description = document.getElementById('edit-desc').value;
-    const completed = document.getElementById('edit-completed').checked;
-    if (!title || !description) {
-      // Optionally show a message in the UI, but do not use alert
-      return;
-    }
-    setLoading(true);
-    if (isEditMode && editingTodoId) {
-      // Update
-      fetchWithAuth(`${API_BASE}/todos/${editingTodoId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, description, completed })
-      })
-        .then(async resp => {
-          if (!resp.ok) return;
-          const contentType = resp.headers.get('content-type');
-          if (contentType && contentType.includes('application/json')) {
-            await resp.json();
-          }
-        })
-        .then(() => {
-          closeEditModal();
-          fetchAndRenderTodos();
-        })
-        .catch(err => { console.error(err); });
-    } else {
-      // Create
-      fetchWithAuth(`${API_BASE}/todos`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, description, completed: false })
-      })
-        .then(async resp => {
-          if (!resp.ok) return;
-          const contentType = resp.headers.get('content-type');
-          if (contentType && contentType.includes('application/json')) {
-            await resp.json();
-          }
-        })
-        .then(() => {
-          closeEditModal();
-          fetchAndRenderTodos();
-        })
-        .catch(err => { console.error(err); });
-    }
-  };
-  window.addEventListener('keydown', function(e) {
-    const modal = document.getElementById('edit-modal');
-    if (modal.style.display === 'flex' && e.key === 'Escape') {
-      closeEditModal();
-    }
-  });
-  window.onclick = function(event) {
-    const modal = document.getElementById('edit-modal');
-    if (event.target === modal) {
-      closeEditModal();
-    }
-  };
-  document.getElementById('search-input').oninput = function(e) {
-    currentSearch = e.target.value;
-    fetchAndRenderTodos();
-  };
-  document.getElementById('filter-select').onchange = function(e) {
-    currentFilter = e.target.value;
-    fetchAndRenderTodos();
-  };
-  document.getElementById('sort-select').onchange = function(e) {
-    currentSort = e.target.value;
-    fetchAndRenderTodos();
-  };
-  // Clear search button
-  const searchInput = document.getElementById('search-input');
-  const clearBtn = document.createElement('button');
-  clearBtn.textContent = '×';
-  clearBtn.className = 'todo-btn';
-  clearBtn.style.marginLeft = '0.5em';
-  clearBtn.style.fontSize = '1.2em';
-  clearBtn.title = 'Clear search';
-  clearBtn.onclick = function() {
-    searchInput.value = '';
-    currentSearch = '';
-    fetchAndRenderTodos();
-  };
-  searchInput.parentNode.insertBefore(clearBtn, searchInput.nextSibling);
-  // Clear filters button
-  document.getElementById('clear-filters-btn').onclick = function() {
-    currentSearch = '';
-    currentFilter = 'all';
-    currentSort = 'createdAt';
-    document.getElementById('search-input').value = '';
-    document.getElementById('filter-select').value = 'all';
-    document.getElementById('sort-select').value = 'createdAt';
-    fetchAndRenderTodos();
-  };
-  // Initial load
-  fetchAndRenderTodos();
-  // Hide todo UI if not logged in
-  if (!authToken) {
-    showAuthButtons();
-    showAuthModal(false);
-  } else {
-    hideAuthButtons();
+  const url = isEditMode && editingTodoId ? `${API_BASE}/todos/${editingTodoId}` : `${API_BASE}/todos`;
+  const method = isEditMode && editingTodoId ? 'PUT' : 'POST';
+  const body = method === 'POST' ? { ...payload, completed: false } : payload;
+
+  setFormError('');
+  setFormSubmitting(true);
+  try {
+    await fetchWithAuth(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(parseJsonResponse);
+    closeEditModal();
+    await fetchAndRenderTodos();
+    showToast(method === 'POST' ? 'Todo created.' : 'Todo updated.');
+  } catch (err) {
+    setFormError(err.message || 'Failed to save todo.');
+  } finally {
+    setFormSubmitting(false);
   }
-  // Auth modal logic
-  document.getElementById('auth-toggle-link').onclick = function() {
-    showAuthModal(!window.isSignupMode);
-  };
-  document.getElementById('auth-form').onsubmit = function(e) {
-    e.preventDefault();
-    const isSignup = window.isSignupMode;
-    const name = isSignup ? document.getElementById('auth-name').value.trim() : undefined;
-    const email = document.getElementById('auth-email').value.trim();
-    const password = document.getElementById('auth-password').value;
-    if (isSignup && (!name || !email || !password)) {
-      document.getElementById('auth-error').textContent = 'Name, email, and password required.';
-      document.getElementById('auth-error').style.display = 'block';
-      return;
-    }
-    if (!isSignup && (!email || !password)) {
-      document.getElementById('auth-error').textContent = 'Email and password required.';
-      document.getElementById('auth-error').style.display = 'block';
-      return;
-    }
-    fetch(`${API_BASE}/${isSignup ? 'signup' : 'login'}`, {
+}
+
+async function submitAuthForm(event) {
+  event.preventDefault();
+  const isSignup = isSignupMode;
+  const name = isSignup ? byId('auth-name').value.trim() : undefined;
+  const email = byId('auth-email').value.trim();
+  const password = byId('auth-password').value;
+
+  if (isSignup && (!name || !email || !password)) {
+    return setAuthMessage('Name, email, and password required.');
+  }
+  if (isSignup && password.length < 8) {
+    return setAuthMessage('Password must be at least 8 characters.');
+  }
+  if (!isSignup && (!email || !password)) {
+    return setAuthMessage('Email and password required.');
+  }
+
+  setAuthMessage('');
+  setAuthSubmitting(true);
+  try {
+    const data = await fetch(`${API_BASE}/${isSignup ? 'signup' : 'login'}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(isSignup ? { name, email, password } : { email, password })
-    })
-      .then(resp => resp.json().then(data => ({ status: resp.status, data })))
-      .then(({ status, data }) => {
-        if (status === 200 || status === 201) {
-          if (isSignup) {
-            showAuthModal(false);
-            document.getElementById('auth-error').textContent = 'Signup successful! Please login.';
-            document.getElementById('auth-error').style.display = 'block';
-          } else {
-            setAuth(data.token, data.name, data.email);
-          }
-        } else {
-          document.getElementById('auth-error').textContent = data.error || 'Authentication failed.';
-          document.getElementById('auth-error').style.display = 'block';
-        }
-      })
-      .catch(() => {
-        document.getElementById('auth-error').textContent = 'Network error.';
-        document.getElementById('auth-error').style.display = 'block';
-      });
-  };
-  // Remove the old onclick handler for auth-submit-btn
-  document.getElementById('auth-submit-btn').onclick = null;
-  // Logout
-  document.getElementById('logout-btn').onclick = function() {
-    fetchWithAuth(`${API_BASE}/logout`, { method: 'POST' })
-      .then(() => {
-        clearAuth();
-        showAuthModal(false);
-      });
-  };
-  // Close auth modal on outside click
-  window.onclick = function(event) {
-    const modal = document.getElementById('edit-modal');
-    const authModal = document.getElementById('auth-modal');
-    if (event.target === modal) closeEditModal();
-    if (event.target === authModal) closeAuthModal();
-  };
-  window.addEventListener('keydown', function(e) {
-    const modal = document.getElementById('edit-modal');
-    const authModal = document.getElementById('auth-modal');
-    if (modal.style.display === 'flex' && e.key === 'Escape') closeEditModal();
-    if (authModal.style.display === 'flex' && e.key === 'Escape') closeAuthModal();
-  });
-  // Add event listeners for closing auth modal
-  window.addEventListener('keydown', function(e) {
-    const authModal = document.getElementById('auth-modal');
-    if (authModal.style.display === 'flex' && e.key === 'Escape') {
-      closeAuthModal();
-    }
-  });
-  window.onclick = function(event) {
-    const authModal = document.getElementById('auth-modal');
-    if (event.target === authModal) {
-      closeAuthModal();
-    }
-  };
-  // Restore user info in header if logged in
-  const token = localStorage.getItem('token');
-  const name = localStorage.getItem('name');
-  const email = localStorage.getItem('email');
-  if (token && name && email) {
-    document.getElementById('user-info').textContent = `${name} (${email})`;
-  }
-});
+    }).then(parseJsonResponse);
 
-function closeEditModal() {
-  document.getElementById('edit-modal').setAttribute('aria-hidden', 'true');
-  document.getElementById('edit-modal').style.display = 'none';
-  editingTodoId = null;
+    if (isSignup) {
+      showAuthModal(false);
+      setAuthMessage('Signup successful. Please log in.', 'success');
+    } else {
+      setAuth(data.token, data.name, data.email);
+    }
+  } catch (err) {
+    setAuthMessage(err.message || 'Authentication failed.');
+  } finally {
+    setAuthSubmitting(false);
+  }
 }
 
-function toggleComplete(id) {
+async function loginDemoWorkspace() {
+  const demoButton = byId('demo-login-btn');
+  demoButton.disabled = true;
+  demoButton.textContent = 'Loading demo...';
+  setAuthMessage('');
+  try {
+    const data = await fetch(`${API_BASE}/demo-login`, { method: 'POST' }).then(parseJsonResponse);
+    setAuth(data.token, data.name, data.email);
+    showToast('Demo workspace loaded.');
+  } catch (err) {
+    setAuthMessage(err.message || 'Unable to load demo workspace.');
+  } finally {
+    demoButton.disabled = false;
+    demoButton.textContent = 'Use demo workspace';
+  }
+}
+
+async function toggleComplete(id) {
   setLoading(true);
-  fetchWithAuth(`${API_BASE}/todos/${id}/toggle`, { method: 'PATCH' })
-    .then(resp => {
-      if (!resp.ok) throw new Error('Failed to toggle todo.');
-      return resp.json();
-    })
-    .then(fetchAndRenderTodos)
-    .catch(err => alert(err.message));
+  try {
+    await fetchWithAuth(`${API_BASE}/todos/${id}/toggle`, { method: 'PATCH' }).then(parseJsonResponse);
+    await fetchAndRenderTodos();
+  } catch (err) {
+    showToast(err.message || 'Failed to update todo.');
+  }
+}
+
+async function confirmDelete(todo) {
+  if (!(await requestDeleteConfirmation(todo.title))) return;
+  setLoading(true);
+  try {
+    await fetchWithAuth(`${API_BASE}/todos/${todo.id}`, { method: 'DELETE' }).then(parseJsonResponse);
+    await fetchAndRenderTodos();
+    showToast('Todo deleted.');
+  } catch (err) {
+    showToast(err.message || 'Failed to delete todo.');
+  }
+}
+
+function requestDeleteConfirmation(title) {
+  byId('delete-modal-description').textContent = `Remove "${title}" from this workspace?`;
+  showModal('delete-modal');
+  setTimeout(() => byId('cancel-delete-btn').focus(), 80);
+  return new Promise((resolve) => {
+    pendingDeleteResolve = resolve;
+  });
+}
+
+function closeDeleteModal(confirmed = false) {
+  if (pendingDeleteResolve) {
+    pendingDeleteResolve(confirmed);
+    pendingDeleteResolve = null;
+  }
+  hideModal('delete-modal');
 }
 
 function updateFilterSortFeedback() {
-  // Optionally, show current filter/sort/search as a banner or below the top bar
-  let feedback = document.getElementById('filter-sort-feedback');
+  let feedback = byId('filter-sort-feedback');
   if (!feedback) {
     feedback = document.createElement('div');
     feedback.id = 'filter-sort-feedback';
-    feedback.style.textAlign = 'center';
-    feedback.style.margin = '0.5em 0 0.5em 0';
-    feedback.style.fontSize = '1em';
-    const topBar = document.querySelector('.top-bar');
-    if (topBar) {
-      topBar.after(feedback);
-    } else {
-      // Fallback: append to main content if .top-bar does not exist
-      document.querySelector('.main-content').appendChild(feedback);
-    }
+    feedback.className = 'filter-sort-feedback';
+    document.querySelector('.todo-controls').after(feedback);
   }
-  let msg = '';
-  if (currentSearch) msg += `Search: "${currentSearch}"`;
-  if (currentFilter !== 'all') msg += (msg ? ' | ' : '') + `Filter: ${currentFilter.charAt(0).toUpperCase() + currentFilter.slice(1)}`;
-  if (currentSort) msg += (msg ? ' | ' : '') + `Sort: ${document.getElementById('sort-select').selectedOptions[0].text}`;
-  feedback.textContent = msg;
-  feedback.style.display = msg ? 'block' : 'none';
+
+  const parts = [];
+  if (currentSearch.trim()) parts.push(`Search: "${currentSearch.trim()}"`);
+  if (currentFilter !== 'all') parts.push(`Status: ${capitalize(currentFilter)}`);
+  if (currentPriorityFilter !== 'all') parts.push(`Priority: ${capitalize(currentPriorityFilter)}`);
+  if (currentSort !== 'createdAt') parts.push(`Sort: ${byId('sort-select').selectedOptions[0].text}`);
+
+  feedback.innerHTML = '';
+  parts.forEach((part) => {
+    const chip = document.createElement('span');
+    chip.className = 'active-chip';
+    chip.textContent = part;
+    feedback.appendChild(chip);
+  });
+  feedback.style.display = parts.length ? 'block' : 'none';
 }
 
-function confirmDelete(id) {
-  if (!confirm('Are you sure you want to delete this todo?')) return;
-  setLoading(true);
-  fetchWithAuth(`${API_BASE}/todos/${id}`, { method: 'DELETE' })
-    .then(resp => {
-      if (!resp.ok) throw new Error('Failed to delete todo.');
-      return resp.json();
-    })
-    .then(fetchAndRenderTodos)
-    .catch(err => alert(err.message));
+function capitalize(value) {
+  return value.charAt(0).toUpperCase() + value.slice(1);
 }
+
+function exportCurrentTodos() {
+  if (!currentTodos.length) {
+    showToast('There are no todos to export.');
+    return;
+  }
+
+  const headers = ['id', 'title', 'description', 'completed', 'priority', 'dueDate', 'createdAt', 'updatedAt'];
+  const rows = [headers.join(',')];
+  currentTodos.forEach((todo) => {
+    rows.push([
+      todo.id,
+      csvCell(todo.title),
+      csvCell(todo.description),
+      todo.completed ? 'yes' : 'no',
+      todo.priority || 'medium',
+      todo.dueDate || '',
+      todo.createdAt || '',
+      todo.updatedAt || ''
+    ].join(','));
+  });
+
+  const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = 'todos-export.csv';
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  URL.revokeObjectURL(url);
+}
+
+function csvCell(value) {
+  const text = String(value ?? '');
+  const safeText = /^[=+\-@]/.test(text) ? `'${text}` : text;
+  return `"${safeText.replace(/"/g, '""')}"`;
+}
+
+function clearFilters() {
+  clearTimeout(searchDebounceTimer);
+  currentSearch = '';
+  currentFilter = 'all';
+  currentPriorityFilter = 'all';
+  currentSort = 'createdAt';
+  byId('search-input').value = '';
+  byId('filter-select').value = 'all';
+  byId('priority-filter-select').value = 'all';
+  byId('sort-select').value = 'createdAt';
+  setSearchClearVisibility();
+  syncControlState();
+  fetchAndRenderTodos();
+}
+
+function setStatusFilter(value) {
+  currentFilter = value;
+  byId('filter-select').value = value;
+  syncControlState();
+  fetchAndRenderTodos();
+}
+
+function setViewMode(value) {
+  currentView = value === 'list' ? 'list' : 'grid';
+  document.body.dataset.view = currentView;
+  setStoredAuth('viewMode', currentView);
+  syncControlState();
+}
+
+function syncControlState() {
+  document.querySelectorAll('.status-tab').forEach((button) => {
+    const isActive = button.dataset.filter === currentFilter;
+    button.classList.toggle('active', isActive);
+    button.setAttribute('aria-pressed', String(isActive));
+  });
+  [
+    ['view-grid-btn', currentView === 'grid'],
+    ['view-list-btn', currentView === 'list']
+  ].forEach(([id, isActive]) => {
+    const button = byId(id);
+    button.classList.toggle('active', isActive);
+    button.setAttribute('aria-pressed', String(isActive));
+  });
+}
+
+function setSearchClearVisibility() {
+  const button = document.querySelector('.search-clear-btn');
+  if (button) button.hidden = !byId('search-input').value.trim();
+}
+
+function wireEvents() {
+  byId('login-btn').onclick = () => showAuthModal(false);
+  byId('register-btn').onclick = () => showAuthModal(true);
+  byId('add-todo-btn').onclick = openCreateModal;
+  byId('quick-add-btn').onclick = openCreateModal;
+  byId('close-modal').onclick = closeEditModal;
+  byId('todo-form').onsubmit = submitTodoForm;
+  byId('auth-form').onsubmit = submitAuthForm;
+  byId('demo-login-btn').onclick = loginDemoWorkspace;
+  byId('auth-toggle-link').onclick = () => showAuthModal(!isSignupMode);
+  byId('cancel-delete-btn').onclick = () => closeDeleteModal(false);
+  byId('confirm-delete-btn').onclick = () => closeDeleteModal(true);
+  byId('logout-btn').onclick = async () => {
+    await fetchWithAuth(`${API_BASE}/logout`, { method: 'POST' }).catch(() => {});
+    clearAuth();
+    showAuthModal(false);
+  };
+
+  byId('search-input').oninput = (event) => {
+    currentSearch = event.target.value;
+    setSearchClearVisibility();
+    scheduleFetchAndRenderTodos();
+  };
+  byId('filter-select').onchange = (event) => {
+    setStatusFilter(event.target.value);
+  };
+  document.querySelectorAll('.status-tab').forEach((button) => {
+    button.onclick = () => setStatusFilter(button.dataset.filter);
+  });
+  byId('priority-filter-select').onchange = (event) => {
+    currentPriorityFilter = event.target.value;
+    fetchAndRenderTodos();
+  };
+  byId('sort-select').onchange = (event) => {
+    currentSort = event.target.value;
+    fetchAndRenderTodos();
+  };
+  byId('clear-filters-btn').onclick = clearFilters;
+  byId('export-btn').onclick = exportCurrentTodos;
+  byId('view-grid-btn').onclick = () => setViewMode('grid');
+  byId('view-list-btn').onclick = () => setViewMode('list');
+
+  const searchInput = byId('search-input');
+  const clearSearchButton = document.createElement('button');
+  clearSearchButton.type = 'button';
+  clearSearchButton.className = 'ghost-btn compact search-clear-btn';
+  clearSearchButton.title = 'Clear search';
+  clearSearchButton.setAttribute('aria-label', 'Clear search');
+  clearSearchButton.textContent = '×';
+  clearSearchButton.hidden = true;
+  clearSearchButton.onclick = () => {
+    searchInput.value = '';
+    currentSearch = '';
+    setSearchClearVisibility();
+    clearTimeout(searchDebounceTimer);
+    fetchAndRenderTodos();
+  };
+  searchInput.after(clearSearchButton);
+
+  window.addEventListener('keydown', (event) => {
+    trapModalFocus(event);
+    if (event.key === 'Escape') {
+      if (byId('edit-modal').style.display === 'flex') closeEditModal();
+      if (byId('auth-modal').style.display === 'flex') closeAuthModal();
+      if (byId('delete-modal').style.display === 'flex') closeDeleteModal(false);
+      return;
+    }
+    if (activeModalId || !authToken || isTypingTarget(document.activeElement)) return;
+    if (event.key === '/') {
+      event.preventDefault();
+      byId('search-input').focus();
+    }
+    if (event.key.toLowerCase() === 'n') {
+      event.preventDefault();
+      openCreateModal();
+    }
+  });
+
+  window.addEventListener('click', (event) => {
+    if (event.target === byId('edit-modal') || event.target.closest('#edit-modal .modal-overlay')) closeEditModal();
+    if (event.target === byId('auth-modal') || event.target.closest('#auth-modal .modal-overlay')) closeAuthModal();
+    if (event.target === byId('delete-modal') || event.target.closest('#delete-modal .modal-overlay')) closeDeleteModal(false);
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  wireEvents();
+  setViewMode(currentView);
+  syncControlState();
+  if (authToken && currentName && currentEmail) {
+    byId('user-info').textContent = `${currentName} (${currentEmail})`;
+    hideAuthButtons();
+    fetchAndRenderTodos();
+  } else {
+    clearAuth();
+    showAuthModal(false);
+  }
+});

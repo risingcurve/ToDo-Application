@@ -5,101 +5,187 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pro To-Do App</title>
   <link rel="stylesheet" href="./styles.css" />
-  <link href="https://fonts.googleapis.com/css?family=Inter:400,600,700&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css?family=Poppins:400,500,600,700&display=swap" rel="stylesheet">
-  <script src="./script.js"></script>
+  <script src="./script.js" defer></script>
 </head>
-<body>
+<body data-view="grid">
   <header class="app-header">
     <div class="header-left">
-      <span class="material-icons app-logo">check_circle</span>
-      <span class="app-title">Pro To-Do</span>
+      <span class="app-logo" aria-hidden="true">✓</span>
+      <div>
+        <span class="app-title">Pro To-Do</span>
+        <span class="app-kicker">Workspace</span>
+      </div>
     </div>
     <div class="header-right">
       <span id="user-info" class="user-info"></span>
-      <button id="login-btn" class="icon-btn" style="display:none;">Login</button>
-      <button id="register-btn" class="icon-btn" style="display:none;">Register</button>
-      <button id="logout-btn" class="icon-btn" title="Logout" style="display:none;"><span class="material-icons">logout</span></button>
+      <button id="login-btn" class="ghost-btn" type="button" hidden>Login</button>
+      <button id="register-btn" class="primary-btn compact" type="button" hidden>Register</button>
+      <button id="logout-btn" class="ghost-btn" type="button" title="Logout" aria-label="Logout" hidden>Log out</button>
     </div>
   </header>
   <main class="main-content">
-    <section class="todo-controls">
-      <input type="text" id="search-input" placeholder="Search todos..." />
-      <select id="filter-select">
+    <section class="workspace-overview" aria-label="Workspace overview">
+      <div>
+        <p class="eyebrow">Task operations</p>
+        <h1>Today's Work</h1>
+        <p id="workspace-subtitle" class="workspace-subtitle">Sign in to load your workspace.</p>
+      </div>
+      <div class="workspace-actions">
+        <button id="quick-add-btn" class="primary-btn" type="button" hidden>+ New task</button>
+      </div>
+    </section>
+
+    <section id="stats-summary" class="stats-summary" aria-label="Todo summary" hidden>
+      <div class="stat-card">
+        <span class="stat-label">Total</span>
+        <strong id="stat-total">0</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Active</span>
+        <strong id="stat-active">0</strong>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Completed</span>
+        <strong id="stat-completed">0</strong>
+      </div>
+      <div class="stat-card urgent">
+        <span class="stat-label">Overdue</span>
+        <strong id="stat-overdue">0</strong>
+      </div>
+    </section>
+    <section id="progress-summary" class="progress-summary" aria-label="Completion progress" hidden>
+      <div>
+        <span class="progress-label">Completion</span>
+        <strong id="stat-progress-label">0%</strong>
+      </div>
+      <div class="progress-track" aria-hidden="true">
+        <span id="stat-progress-bar"></span>
+      </div>
+    </section>
+    <section class="todo-controls" aria-label="Todo controls" hidden>
+      <div class="search-shell">
+        <input type="text" id="search-input" placeholder="Search todos..." aria-label="Search todos" />
+      </div>
+      <div class="status-tabs" role="group" aria-label="Filter todos by status">
+        <button type="button" class="status-tab active" data-filter="all" aria-pressed="true"><span>All</span><strong id="tab-count-all">0</strong></button>
+        <button type="button" class="status-tab" data-filter="overdue" aria-pressed="false"><span>Overdue</span><strong id="tab-count-overdue">0</strong></button>
+        <button type="button" class="status-tab" data-filter="active" aria-pressed="false"><span>Active</span><strong id="tab-count-active">0</strong></button>
+        <button type="button" class="status-tab" data-filter="completed" aria-pressed="false"><span>Completed</span><strong id="tab-count-completed">0</strong></button>
+      </div>
+      <select id="filter-select" class="sr-only" aria-label="Filter todos by status">
         <option value="all">All</option>
+        <option value="overdue">Overdue</option>
         <option value="active">Active</option>
         <option value="completed">Completed</option>
       </select>
-      <select id="sort-select">
-        <option value="createdAt">Sort by Created</option>
-        <option value="updatedAt">Sort by Updated</option>
-        <option value="title">Sort by Title</option>
+      <select id="priority-filter-select" aria-label="Filter todos by priority">
+        <option value="all">All priorities</option>
+        <option value="high">High priority</option>
+        <option value="medium">Medium priority</option>
+        <option value="low">Low priority</option>
       </select>
-      <button id="clear-filters-btn" class="icon-btn" title="Clear Filters"><span class="material-icons">filter_alt_off</span></button>
+      <select id="sort-select" aria-label="Sort todos">
+        <option value="createdAt">Newest first</option>
+        <option value="updatedAt">Recently updated</option>
+        <option value="title">Title A-Z</option>
+        <option value="dueDate">Due date</option>
+        <option value="priority">Priority</option>
+      </select>
+      <div class="view-toggle" role="group" aria-label="View mode">
+        <button id="view-grid-btn" class="view-btn active" type="button" aria-pressed="true" title="Grid view">Grid</button>
+        <button id="view-list-btn" class="view-btn" type="button" aria-pressed="false" title="List view">List</button>
+      </div>
+      <button id="clear-filters-btn" class="ghost-btn compact" type="button" title="Clear Filters" aria-label="Clear filters">Clear</button>
+      <button id="export-btn" class="ghost-btn compact" type="button" title="Export CSV" aria-label="Export visible todos as CSV">Export</button>
     </section>
-    <section class="todo-board">
-      <div class="outputData"></div>
+    <section class="todo-board" hidden>
+      <div class="outputData" aria-live="polite"></div>
     </section>
-    <button id="add-todo-btn" class="fab" title="Add Todo"><span class="material-icons">add</span></button>
+    <button id="add-todo-btn" class="fab" title="Add Todo" aria-label="Add todo" hidden>+</button>
   </main>
 
   <!-- Create/Update Modal -->
-  <div id="edit-modal" class="modal" aria-hidden="true">
+  <div id="edit-modal" class="modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-overlay"></div>
-    <div class="modal-content glass">
-      <span class="close material-icons" id="close-modal">close</span>
+    <div class="modal-content glass" tabindex="-1">
+      <button class="close" id="close-modal" type="button" aria-label="Close todo modal">×</button>
       <h2 id="modal-title">Add To-Do</h2>
       <form id="todo-form">
         <div class="input-field">
-          <input type="text" id="edit-title" placeholder=" " required />
+          <input type="text" id="edit-title" placeholder=" " required maxlength="120" autocomplete="off" />
           <label for="edit-title">Title</label>
         </div>
         <div class="input-field">
-          <textarea id="edit-desc" placeholder=" " required rows="3"></textarea>
+          <textarea id="edit-desc" placeholder=" " required rows="3" maxlength="1200"></textarea>
           <label for="edit-desc">Description</label>
         </div>
-        <div class="input-field" id="completed-checkbox-field" style="display:none;">
+        <div class="input-field" id="completed-checkbox-field" hidden>
           <label for="edit-completed">Completed</label>
           <span class="toggle-switch">
             <input type="checkbox" id="edit-completed" />
             <span class="toggle-slider"></span>
           </span>
         </div>
+        <div class="input-field">
+          <input type="date" id="edit-due-date" placeholder=" " />
+          <label for="edit-due-date">Due date (optional)</label>
+        </div>
+        <div class="input-field">
+          <span class="field-label">Priority</span>
+          <select id="edit-priority" class="inline-select">
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+        </div>
         <div class="action-btn">
           <button id="save-edit-btn" type="submit">Save</button>
         </div>
+        <div id="todo-form-error" class="form-error" role="alert" aria-live="polite" hidden></div>
       </form>
     </div>
   </div>
 
   <!-- Login/Signup Modal -->
-  <div id="auth-modal" class="modal" aria-hidden="true">
+  <div id="auth-modal" class="modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
     <div class="modal-overlay"></div>
-    <div class="modal-content glass">
+    <div class="modal-content glass" tabindex="-1">
       <h2 id="auth-modal-title">Login</h2>
       <form id="auth-form">
-        <div class="input-field" id="auth-name-field" style="display:none;">
-          <input type="text" id="auth-name" placeholder=" " />
+        <div class="input-field" id="auth-name-field" hidden>
+          <input type="text" id="auth-name" placeholder=" " maxlength="80" autocomplete="name" />
           <label for="auth-name">Name</label>
         </div>
         <div class="input-field">
-          <input type="email" id="auth-email" placeholder=" " required />
+          <input type="email" id="auth-email" placeholder=" " required autocomplete="email" />
           <label for="auth-email">Email</label>
         </div>
         <div class="input-field">
-          <input type="password" id="auth-password" placeholder=" " required />
+          <input type="password" id="auth-password" placeholder=" " required minlength="8" autocomplete="current-password" />
           <label for="auth-password">Password</label>
         </div>
         <div class="action-btn">
           <button id="auth-submit-btn" type="submit">Login</button>
         </div>
       </form>
-      <div style="text-align:center; margin-top:1em;">
-        <span id="auth-toggle-link" style="cursor:pointer; color:#5b6ee1; text-decoration:underline;">Don't have an account? Sign up</span>
+      <button id="demo-login-btn" class="demo-login-btn" type="button">Use demo workspace</button>
+      <div class="auth-switch">
+        <button id="auth-toggle-link" class="link-button" type="button">Don't have an account? Sign up</button>
       </div>
-      <div id="auth-error" style="color:#c00; text-align:center; margin-top:0.7em; display:none;"></div>
+      <div id="auth-error" class="auth-error" role="alert" aria-live="polite" hidden></div>
     </div>
   </div>
+  <div id="delete-modal" class="modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title" aria-describedby="delete-modal-description">
+    <div class="modal-overlay"></div>
+    <div class="modal-content compact-modal" tabindex="-1">
+      <h2 id="delete-modal-title">Delete task?</h2>
+      <p id="delete-modal-description">This task will be removed from the workspace.</p>
+      <div class="modal-actions">
+        <button id="cancel-delete-btn" class="ghost-btn" type="button">Cancel</button>
+        <button id="confirm-delete-btn" class="danger-btn" type="button">Delete</button>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

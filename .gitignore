@@ -1,1 +1,8 @@
 node_modules
+nodebb/
+data/
+.env
+*.local
+users.json
+sessions.json
+todos.json

@@ -6,18 +6,22 @@ A modern, full-featured To-Do application built with Node.js, Express, and a bea
 - User authentication (Sign Up & Login with Name, Email, Password)
 - Session management (shows who is logged in)
 - Add, edit, delete, and toggle completion of to-dos
+- Priorities, due dates, overdue filtering, and dashboard summary cards
+- One-click demo workspace with seeded sample tasks
+- CSV export for the currently visible to-do list
+- PBKDF2 password hashing, expiring sessions, and rate-limited auth endpoints
 - Each user has their own to-do list
-- Responsive, modern UI with floating labels and glassmorphism
+- Responsive workspace UI with dashboard metrics, segmented filters, and grid/list views
 - Search, filter, and sort todos
-- All data stored in JSON files (no database required)
+- Local runtime data stored in ignored JSON files under `data/` (no database required)
 - Clean code, easy to extend and contribute
 
 ## 🛠️ Tech Stack
-- **Frontend:** HTML, CSS (Poppins font, glassmorphism, responsive design), Vanilla JS
+- **Frontend:** HTML, CSS (system fonts, responsive workspace design), Vanilla JS
 - **Backend:** Node.js, Express.js, CORS
 - **Other:**
-  - Data storage: JSON files (`users.json`, `todos.json`, `sessions.json`)
-  - Dev tools: nodemon, supertest
+  - Data storage: local JSON files (`data/users.json`, `data/todos.json`, `data/sessions.json`)
+  - Dev tools: nodemon, node:test, supertest
 
 ## 📸 Project Glimpse
 <img width="1907" height="906" alt="image" src="https://github.com/user-attachments/assets/c5f032d9-553b-4f91-97b2-d1180c301b75" />
@@ -47,13 +51,35 @@ A modern, full-featured To-Do application built with Node.js, Express, and a bea
    npm start
    ```
 5. Open your browser and go to [http://localhost:3000](http://localhost:3000)
+6. For a quick walkthrough, click **Use demo workspace** on the login modal.
+7. Run the verification suite when changing code:
+   ```bash
+   npm test
+   ```
+
+### Runtime configuration
+Use `.env.example` as a reference for shell variables or your process manager.
+
+- `PORT`: server port. Defaults to `3000`.
+- `DATA_DIR`: local JSON storage directory. Defaults to ignored `data/`.
+- `SESSION_TTL_MS`: session lifetime in milliseconds. Defaults to 24 hours.
+- `AUTH_RATE_LIMIT_MAX`: max attempts per auth endpoint per window. Defaults to `30`.
+- `AUTH_RATE_LIMIT_WINDOW_MS`: auth rate-limit window in milliseconds. Defaults to 15 minutes.
+- `ENABLE_DEMO`: set to `false` to disable demo login locally. Demo login is disabled by default when `NODE_ENV=production`.
+- `ALLOWED_ORIGINS`: comma-separated CORS allowlist for production API access.
+
+The legacy root-level `users.json`, `sessions.json`, and `todos.json` files are sanitized placeholders. Runtime data is written only under ignored `data/`.
 
 ## ✨ Usage
 - **Sign Up:** Register with your name, email, and password.
 - **Login:** Use your email and password to log in.
 - **Manage To-Dos:** Add, edit, delete, and mark to-dos as complete/incomplete.
+- **Prioritize & Schedule:** Add priority and due dates, then use the overdue and priority filters.
 - **Search/Filter/Sort:** Use the controls to find and organize your tasks.
-- **Session:** The app shows who is logged in in the header.
+- **View Modes:** Switch between grid and list layouts depending on how much detail you need.
+- **Export:** Download the current visible list as CSV.
+- **Session:** The app shows who is logged in in the header and keeps auth in tab-scoped browser storage.
+- **Production note:** Set `NODE_ENV=production` and keep `ENABLE_DEMO` unset or `false` before deploying.
 
 ## 🤝 Contributing
 We welcome contributions! To get started:
@@ -78,11 +104,11 @@ This project is licensed under the ISC License. See the [LICENSE](LICENSE) file 
 ## 🔮 Future Scope
 - Add persistent database support (MongoDB, PostgreSQL, etc.)
 - Add user profile and password reset features
-- Add due dates, reminders, and notifications
+- Add reminders and notifications
 - Add drag-and-drop for task reordering
 - Add mobile app (React Native or Flutter)
 - Add dark mode and more themes
-- Add unit and integration tests
+- Broaden browser end-to-end tests
 - Add deployment scripts for cloud platforms
 
 ## ⭐️ Star this repo if you found it helpful!
