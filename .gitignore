@@ -5,4 +5,4 @@ data/
 *.local
 users.json
 sessions.json
-todos.json
+tasks.json

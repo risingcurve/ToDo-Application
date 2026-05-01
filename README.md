@@ -1,63 +1,44 @@
-# Pro To-Do Application
+# RisingCurve Tasks
 
-A modern, full-featured To-Do application built with Node.js, Express, and a beautiful HTML/CSS frontend. This project is perfect for beginners and open source contributors who want to learn about full-stack web development without a database—data is stored in JSON files for simplicity.
+RisingCurve Tasks is a focused workspace prototype for planning, prioritizing, and demonstrating task flow without a database dependency. It uses a small Express API, a vanilla JavaScript frontend, and local JSON storage under an ignored `data/` directory.
 
-## 🚀 Features
-- User authentication (Sign Up & Login with Name, Email, Password)
-- Session management (shows who is logged in)
-- Add, edit, delete, and toggle completion of to-dos
-- Priorities, due dates, overdue filtering, and dashboard summary cards
-- One-click demo workspace with seeded sample tasks
-- CSV export for the currently visible to-do list
-- PBKDF2 password hashing, expiring sessions, and rate-limited auth endpoints
-- Each user has their own to-do list
-- Responsive workspace UI with dashboard metrics, segmented filters, and grid/list views
-- Search, filter, and sort todos
-- Local runtime data stored in ignored JSON files under `data/` (no database required)
-- Clean code, easy to extend and contribute
+## Features
+- Account signup, login, logout, expiring sessions, and PBKDF2 password hashing
+- Rate-limited auth endpoints and production-safe demo workspace behavior
+- Task create, edit, delete, completion toggle, search, sort, and filtering
+- Priority, due date, overdue detection, summary metrics, and completion progress
+- Grid/list task views with responsive controls and accessible modals
+- CSV export for the currently visible task set
+- Self-contained UI assets with no external font or icon CDN dependency
 
-## 🛠️ Tech Stack
-- **Frontend:** HTML, CSS (system fonts, responsive workspace design), Vanilla JS
-- **Backend:** Node.js, Express.js, CORS
-- **Other:**
-  - Data storage: local JSON files (`data/users.json`, `data/todos.json`, `data/sessions.json`)
-  - Dev tools: nodemon, node:test, supertest
+## Stack
+- Frontend: HTML, CSS, vanilla JavaScript
+- Backend: Node.js, Express, CORS
+- Storage: local JSON files in `data/`
+- Verification: `node:test`, Supertest, static UI smoke checks
 
-## 📸 Project Glimpse
-<img width="1907" height="906" alt="image" src="https://github.com/user-attachments/assets/c5f032d9-553b-4f91-97b2-d1180c301b75" />
-<img width="1907" height="906" alt="image" src="https://github.com/user-attachments/assets/7aa8098e-6664-4273-bd54-ae32bd852732" />
-<img width="1907" height="906" alt="image" src="https://github.com/user-attachments/assets/34f74594-7d5c-4c85-85b2-50ef5e60ddb9" />
-<img width="1907" height="906" alt="image" src="https://github.com/user-attachments/assets/1fdc2b48-3263-4a63-9d2e-467ff7a0e3f7" />
+## Getting Started
+Install dependencies:
 
+```bash
+npm install
+```
 
+Start the app:
 
+```bash
+npm start
+```
 
+Open `http://localhost:3000`, then use the demo workspace or create a local account.
 
-## 📦 Getting Started
+Run tests:
 
-### Prerequisites
-- [Node.js](https://nodejs.org/) (v14 or higher recommended)
-- npm (comes with Node.js)
+```bash
+npm test
+```
 
-### Setup Instructions
-1. **Fork this repo** or **Download ZIP**.
-2. Open the folder in your favorite code editor.
-3. Install dependencies:
-   ```bash
-   npm install
-   ```
-4. Start the server:
-   ```bash
-   npm start
-   ```
-5. Open your browser and go to [http://localhost:3000](http://localhost:3000)
-6. For a quick walkthrough, click **Use demo workspace** on the login modal.
-7. Run the verification suite when changing code:
-   ```bash
-   npm test
-   ```
-
-### Runtime configuration
+## Runtime Configuration
 Use `.env.example` as a reference for shell variables or your process manager.
 
 - `PORT`: server port. Defaults to `3000`.
@@ -68,49 +49,21 @@ Use `.env.example` as a reference for shell variables or your process manager.
 - `ENABLE_DEMO`: set to `false` to disable demo login locally. Demo login is disabled by default when `NODE_ENV=production`.
 - `ALLOWED_ORIGINS`: comma-separated CORS allowlist for production API access.
 
-The legacy root-level `users.json`, `sessions.json`, and `todos.json` files are sanitized placeholders. Runtime data is written only under ignored `data/`.
+The root-level `users.json`, `sessions.json`, and `tasks.json` files are sanitized placeholders. Runtime data is written only under ignored `data/`.
 
-## ✨ Usage
-- **Sign Up:** Register with your name, email, and password.
-- **Login:** Use your email and password to log in.
-- **Manage To-Dos:** Add, edit, delete, and mark to-dos as complete/incomplete.
-- **Prioritize & Schedule:** Add priority and due dates, then use the overdue and priority filters.
-- **Search/Filter/Sort:** Use the controls to find and organize your tasks.
-- **View Modes:** Switch between grid and list layouts depending on how much detail you need.
-- **Export:** Download the current visible list as CSV.
-- **Session:** The app shows who is logged in in the header and keeps auth in tab-scoped browser storage.
-- **Production note:** Set `NODE_ENV=production` and keep `ENABLE_DEMO` unset or `false` before deploying.
+## API Surface
+- `GET /health`
+- `POST /signup`
+- `POST /login`
+- `POST /logout`
+- `POST /demo-login`
+- `GET /tasks`
+- `GET /tasks/stats`
+- `GET /tasks/:id`
+- `POST /tasks`
+- `PUT /tasks/:id`
+- `PATCH /tasks/:id/toggle`
+- `DELETE /tasks/:id`
 
-## 🤝 Contributing
-We welcome contributions! To get started:
-1. Fork the repository.
-2. Create a new branch: `git checkout -b feature/your-feature-name`
-3. Make your changes and commit: `git commit -m 'Add some feature'`
-4. Push to your fork: `git push origin feature/your-feature-name`
-5. Open a Pull Request describing your changes.
-
-**Contribution Guidelines:**
-- Write clean, readable code and add comments where helpful.
-- Update documentation as needed.
-- For major changes, open an issue first to discuss what you’d like to change.
-- Be respectful and constructive in code reviews and discussions.
-
-## 🧑‍💻 Author
-- **Abhinav Kumar Arya** ([itzabhinavarya](https://github.com/itzabhinavarya))
-
-## 📄 License
-This project is licensed under the ISC License. See the [LICENSE](LICENSE) file for details.
-
-## 🔮 Future Scope
-- Add persistent database support (MongoDB, PostgreSQL, etc.)
-- Add user profile and password reset features
-- Add reminders and notifications
-- Add drag-and-drop for task reordering
-- Add mobile app (React Native or Flutter)
-- Add dark mode and more themes
-- Broaden browser end-to-end tests
-- Add deployment scripts for cloud platforms
-
-## ⭐️ Star this repo if you found it helpful!
-
-Happy coding! 🌟
+## Project Notes
+This prototype is intentionally dependency-light and keeps persistence local for fast demos. For production use, replace JSON storage with a database, move sessions into a durable store, and serve behind HTTPS with a production CORS allowlist.

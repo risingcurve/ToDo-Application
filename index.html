@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pro To-Do App</title>
+  <title>RisingCurve Tasks</title>
   <link rel="stylesheet" href="./styles.css" />
   <script src="./script.js" defer></script>
 </head>
@@ -12,7 +12,7 @@
     <div class="header-left">
       <span class="app-logo" aria-hidden="true">✓</span>
       <div>
-        <span class="app-title">Pro To-Do</span>
+        <span class="app-title">RisingCurve Tasks</span>
         <span class="app-kicker">Workspace</span>
       </div>
     </div>
@@ -35,7 +35,7 @@
       </div>
     </section>
 
-    <section id="stats-summary" class="stats-summary" aria-label="Todo summary" hidden>
+    <section id="stats-summary" class="stats-summary" aria-label="Task summary" hidden>
       <div class="stat-card">
         <span class="stat-label">Total</span>
         <strong id="stat-total">0</strong>
@@ -62,29 +62,29 @@
         <span id="stat-progress-bar"></span>
       </div>
     </section>
-    <section class="todo-controls" aria-label="Todo controls" hidden>
+    <section class="task-controls" aria-label="Task controls" hidden>
       <div class="search-shell">
-        <input type="text" id="search-input" placeholder="Search todos..." aria-label="Search todos" />
+        <input type="text" id="search-input" placeholder="Search tasks..." aria-label="Search tasks" />
       </div>
-      <div class="status-tabs" role="group" aria-label="Filter todos by status">
+      <div class="status-tabs" role="group" aria-label="Filter tasks by status">
         <button type="button" class="status-tab active" data-filter="all" aria-pressed="true"><span>All</span><strong id="tab-count-all">0</strong></button>
         <button type="button" class="status-tab" data-filter="overdue" aria-pressed="false"><span>Overdue</span><strong id="tab-count-overdue">0</strong></button>
         <button type="button" class="status-tab" data-filter="active" aria-pressed="false"><span>Active</span><strong id="tab-count-active">0</strong></button>
         <button type="button" class="status-tab" data-filter="completed" aria-pressed="false"><span>Completed</span><strong id="tab-count-completed">0</strong></button>
       </div>
-      <select id="filter-select" class="sr-only" aria-label="Filter todos by status">
+      <select id="filter-select" class="sr-only" aria-label="Filter tasks by status">
         <option value="all">All</option>
         <option value="overdue">Overdue</option>
         <option value="active">Active</option>
         <option value="completed">Completed</option>
       </select>
-      <select id="priority-filter-select" aria-label="Filter todos by priority">
+      <select id="priority-filter-select" aria-label="Filter tasks by priority">
         <option value="all">All priorities</option>
         <option value="high">High priority</option>
         <option value="medium">Medium priority</option>
         <option value="low">Low priority</option>
       </select>
-      <select id="sort-select" aria-label="Sort todos">
+      <select id="sort-select" aria-label="Sort tasks">
         <option value="createdAt">Newest first</option>
         <option value="updatedAt">Recently updated</option>
         <option value="title">Title A-Z</option>
@@ -96,21 +96,21 @@
         <button id="view-list-btn" class="view-btn" type="button" aria-pressed="false" title="List view">List</button>
       </div>
       <button id="clear-filters-btn" class="ghost-btn compact" type="button" title="Clear Filters" aria-label="Clear filters">Clear</button>
-      <button id="export-btn" class="ghost-btn compact" type="button" title="Export CSV" aria-label="Export visible todos as CSV">Export</button>
+      <button id="export-btn" class="ghost-btn compact" type="button" title="Export CSV" aria-label="Export visible tasks as CSV">Export</button>
     </section>
-    <section class="todo-board" hidden>
+    <section class="task-board" hidden>
       <div class="outputData" aria-live="polite"></div>
     </section>
-    <button id="add-todo-btn" class="fab" title="Add Todo" aria-label="Add todo" hidden>+</button>
+    <button id="add-task-btn" class="fab" title="Add Task" aria-label="Add task" hidden>+</button>
   </main>
 
   <!-- Create/Update Modal -->
   <div id="edit-modal" class="modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-overlay"></div>
     <div class="modal-content glass" tabindex="-1">
-      <button class="close" id="close-modal" type="button" aria-label="Close todo modal">×</button>
-      <h2 id="modal-title">Add To-Do</h2>
-      <form id="todo-form">
+      <button class="close" id="close-modal" type="button" aria-label="Close task modal">×</button>
+      <h2 id="modal-title">Add Task</h2>
+      <form id="task-form">
         <div class="input-field">
           <input type="text" id="edit-title" placeholder=" " required maxlength="120" autocomplete="off" />
           <label for="edit-title">Title</label>
@@ -141,7 +141,7 @@
         <div class="action-btn">
           <button id="save-edit-btn" type="submit">Save</button>
         </div>
-        <div id="todo-form-error" class="form-error" role="alert" aria-live="polite" hidden></div>
+        <div id="task-form-error" class="form-error" role="alert" aria-live="polite" hidden></div>
       </form>
     </div>
   </div>

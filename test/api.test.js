@@ -6,10 +6,10 @@ const os = require('node:os');
 const path = require('node:path');
 const request = require('supertest');
 
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'todo-api-'));
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'task-api-'));
 process.env.DATA_DIR = dataDir;
 
-const app = require('../todoServer');
+const app = require('../taskServer');
 
 test.after(() => {
   fs.rmSync(dataDir, { recursive: true, force: true });
@@ -68,15 +68,15 @@ test('legacy password hashes upgrade after successful login', async () => {
 });
 
 test('auth endpoints rate limit repeated attempts', async () => {
-  const modulePath = require.resolve('../todoServer');
+  const modulePath = require.resolve('../taskServer');
   const originalDataDir = process.env.DATA_DIR;
   const originalRateLimitMax = process.env.AUTH_RATE_LIMIT_MAX;
-  const rateLimitDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'todo-api-rate-limit-'));
+  const rateLimitDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'task-api-rate-limit-'));
 
   process.env.DATA_DIR = rateLimitDataDir;
   process.env.AUTH_RATE_LIMIT_MAX = '2';
   delete require.cache[modulePath];
-  const rateLimitedApp = require('../todoServer');
+  const rateLimitedApp = require('../taskServer');
 
   try {
     for (let i = 0; i < 2; i += 1) {
@@ -109,7 +109,7 @@ test('auth endpoints rate limit repeated attempts', async () => {
   }
 });
 
-test('authenticated todo flow supports priority, due dates, filters, and stats', async (t) => {
+test('authenticated task flow supports priority, due dates, filters, and stats', async (t) => {
   const email = `demo-${Date.now()}@example.test`;
 
   await request(app)
@@ -135,7 +135,7 @@ test('authenticated todo flow supports priority, due dates, filters, and stats',
   const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
   await request(app)
-    .post('/todos')
+    .post('/tasks')
     .set(auth)
     .send({
       title: 'Overdue launch task',
@@ -147,7 +147,7 @@ test('authenticated todo flow supports priority, due dates, filters, and stats',
     .expect(201);
 
   await request(app)
-    .post('/todos')
+    .post('/tasks')
     .set(auth)
     .send({
       title: 'Future low-priority task',
@@ -159,7 +159,7 @@ test('authenticated todo flow supports priority, due dates, filters, and stats',
     .expect(201);
 
   await request(app)
-    .post('/todos')
+    .post('/tasks')
     .set(auth)
     .send({
       title: 'Completed task',
@@ -170,81 +170,81 @@ test('authenticated todo flow supports priority, due dates, filters, and stats',
     })
     .expect(201);
 
-  const stats = await request(app).get('/todos/stats').set(auth).expect(200);
+  const stats = await request(app).get('/tasks/stats').set(auth).expect(200);
   assert.equal(stats.body.total, 4);
   assert.equal(stats.body.active, 3);
   assert.equal(stats.body.completed, 1);
   assert.equal(stats.body.overdue, 1);
   assert.equal(stats.body.byPriority.high, 1);
 
-  await request(app).get('/todos/stats').set(bearerAuth).expect(200);
+  await request(app).get('/tasks/stats').set(bearerAuth).expect(200);
 
   const overdue = await request(app)
-    .get('/todos?filter=overdue')
+    .get('/tasks?filter=overdue')
     .set(auth)
     .expect(200);
-  assert.deepEqual(overdue.body.map(todo => todo.title), ['Overdue launch task']);
+  assert.deepEqual(overdue.body.map(task => task.title), ['Overdue launch task']);
 
   const highPriority = await request(app)
-    .get('/todos?priority=high')
+    .get('/tasks?priority=high')
     .set(auth)
     .expect(200);
   assert.equal(highPriority.body.length, 1);
   assert.equal(highPriority.body[0].priority, 'high');
 
   await request(app)
-    .get('/todos?priority=urgent')
+    .get('/tasks?priority=urgent')
     .set(auth)
     .expect(400);
 
   await request(app)
-    .get('/todos?filter=waiting')
+    .get('/tasks?filter=waiting')
     .set(auth)
     .expect(400);
 
   await request(app)
-    .get('/todos?sort=random')
+    .get('/tasks?sort=random')
     .set(auth)
     .expect(400);
 
   await request(app)
-    .get(`/todos?search=${'x'.repeat(121)}`)
+    .get(`/tasks?search=${'x'.repeat(121)}`)
     .set(auth)
     .expect(400);
 
   await request(app)
-    .get('/todos/1abc')
+    .get('/tasks/1abc')
     .set(auth)
     .expect(400);
 
   await request(app)
-    .patch('/todos/0/toggle')
+    .patch('/tasks/0/toggle')
     .set(auth)
     .expect(400);
 
   await request(app)
-    .post('/todos')
+    .post('/tasks')
     .set(auth)
     .send({ title: 'x'.repeat(121), description: 'Too long.', completed: false })
     .expect(400);
 
   await request(app)
-    .post('/todos')
+    .post('/tasks')
     .set(auth)
     .send({ title: 'Bad priority', description: 'Rejected.', completed: false, priority: 'urgent' })
     .expect(400);
 
-  const originalTodos = readDataFile('todos.json');
+  const originalTasks = readDataFile('tasks.json');
   t.mock.method(console, 'error', () => {});
-  writeDataFile('todos.json', '{');
-  const corrupted = await request(app).get('/todos').set(auth).expect(500);
+  writeDataFile('tasks.json', '{');
+  const corrupted = await request(app).get('/tasks').set(auth).expect(500);
   assert.equal(corrupted.body.error, 'Stored data is unavailable. Check the local JSON files.');
-  writeDataFile('todos.json', originalTodos);
+  writeDataFile('tasks.json', originalTasks);
 
   const expiringSessions = JSON.parse(readDataFile('sessions.json'));
   expiringSessions[login.body.token].expiresAt = new Date(Date.now() - 1000).toISOString();
   writeDataFile('sessions.json', json(expiringSessions));
-  await request(app).get('/todos').set(auth).expect(401);
+  await request(app).get('/tasks').set(auth).expect(401);
   const cleanedSessions = JSON.parse(readDataFile('sessions.json'));
   assert.equal(cleanedSessions[login.body.token], undefined);
 });
@@ -254,11 +254,11 @@ test('demo login creates a ready-to-present workspace', async () => {
   assert.equal(login.body.email, 'demo@local.test');
 
   const auth = { Authorization: login.body.token };
-  const todos = await request(app).get('/todos?sort=priority').set(auth).expect(200);
-  assert.ok(todos.body.length >= 4);
-  assert.ok(todos.body.some(todo => todo.priority === 'high'));
+  const tasks = await request(app).get('/tasks?sort=priority').set(auth).expect(200);
+  assert.ok(tasks.body.length >= 4);
+  assert.ok(tasks.body.some(task => task.priority === 'high'));
 
-  const stats = await request(app).get('/todos/stats').set(auth).expect(200);
+  const stats = await request(app).get('/tasks/stats').set(auth).expect(200);
   assert.ok(stats.body.total >= 4);
   assert.ok(stats.body.overdue >= 1);
 });
@@ -266,14 +266,14 @@ test('demo login creates a ready-to-present workspace', async () => {
 test('demo login can be disabled for production-like environments', async () => {
   const originalEnableDemo = process.env.ENABLE_DEMO;
   process.env.ENABLE_DEMO = 'false';
-  const modulePath = require.resolve('../todoServer');
+  const modulePath = require.resolve('../taskServer');
   delete require.cache[modulePath];
 
-  const disabledDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'todo-api-disabled-'));
+  const disabledDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'task-api-disabled-'));
   const originalDataDir = process.env.DATA_DIR;
   process.env.DATA_DIR = disabledDataDir;
 
-  const disabledDemoApp = require('../todoServer');
+  const disabledDemoApp = require('../taskServer');
   await request(disabledDemoApp).post('/demo-login').expect(404);
 
   delete require.cache[modulePath];

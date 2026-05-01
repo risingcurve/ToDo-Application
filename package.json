@@ -1,11 +1,11 @@
 {
-  "name": "02-nodejs",
+  "name": "risingcurve-tasks",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "A focused task workspace prototype for RisingCurve.",
+  "main": "taskServer.js",
   "scripts": {
-    "start": "node todoServer.js",
-    "dev": "nodemon todoServer.js",
+    "start": "node taskServer.js",
+    "dev": "nodemon taskServer.js",
     "test": "node --test test/*.test.js"
   },
   "keywords": [],

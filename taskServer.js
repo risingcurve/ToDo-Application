@@ -8,9 +8,9 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
-const TODO_PRIORITIES = ["low", "medium", "high"];
-const TODO_FILTERS = ["active", "completed", "overdue"];
-const TODO_SORTS = ["createdAt", "updatedAt", "title", "dueDate", "priority"];
+const TASK_PRIORITIES = ["low", "medium", "high"];
+const TASK_FILTERS = ["active", "completed", "overdue"];
+const TASK_SORTS = ["createdAt", "updatedAt", "title", "dueDate", "priority"];
 const TITLE_MAX_LENGTH = 120;
 const DESCRIPTION_MAX_LENGTH = 1200;
 const SEARCH_MAX_LENGTH = 120;
@@ -53,7 +53,7 @@ app.use(cors({
   }
 }));
 
-const TODOS_FILE = path.join(DATA_DIR, 'todos.json');
+const TASKS_FILE = path.join(DATA_DIR, 'tasks.json');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 
@@ -96,13 +96,13 @@ function writeJsonFile(filePath, value, res = null) {
   }
 }
 
-function readTodos() {
-  const todos = readJsonFile(TODOS_FILE, []);
-  return Array.isArray(todos) ? todos : [];
+function readTasks() {
+  const tasks = readJsonFile(TASKS_FILE, []);
+  return Array.isArray(tasks) ? tasks : [];
 }
 
-function writeTodos(todos, res = null) {
-  return writeJsonFile(TODOS_FILE, todos, res);
+function writeTasks(tasks, res = null) {
+  return writeJsonFile(TASKS_FILE, tasks, res);
 }
 
 function readUsers() {
@@ -215,22 +215,22 @@ function parsePositiveId(value) {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-function validateTodoInput(todo = {}) {
+function validateTaskInput(task = {}) {
   const errors = [];
-  if (!todo.title || typeof todo.title !== "string") errors.push("Title is required.");
-  if (!todo.description || typeof todo.description !== "string") errors.push("Description is required.");
-  const title = (todo.title || "").trim();
-  const description = (todo.description || "").trim();
+  if (!task.title || typeof task.title !== "string") errors.push("Title is required.");
+  if (!task.description || typeof task.description !== "string") errors.push("Description is required.");
+  const title = (task.title || "").trim();
+  const description = (task.description || "").trim();
   if (title.length < 1) errors.push("Title is required.");
   if (title.length > TITLE_MAX_LENGTH) errors.push(`Title must be ${TITLE_MAX_LENGTH} characters or fewer.`);
   if (description.length < 1) errors.push("Description is required.");
   if (description.length > DESCRIPTION_MAX_LENGTH) errors.push(`Description must be ${DESCRIPTION_MAX_LENGTH} characters or fewer.`);
-  if (todo.completed !== undefined && typeof todo.completed !== "boolean") errors.push("completed must be a boolean.");
+  if (task.completed !== undefined && typeof task.completed !== "boolean") errors.push("completed must be a boolean.");
 
-  const priorityValidation = validatePriority(todo.priority);
+  const priorityValidation = validatePriority(task.priority);
   if (!priorityValidation.ok) errors.push("Invalid priority.");
 
-  const dueDateValidation = normalizeDueDate(todo.dueDate);
+  const dueDateValidation = normalizeDueDate(task.dueDate);
   if (!dueDateValidation.ok) errors.push("Invalid due date.");
 
   return {
@@ -239,7 +239,7 @@ function validateTodoInput(todo = {}) {
     normalized: {
       title,
       description,
-      completed: !!todo.completed,
+      completed: !!task.completed,
       priority: priorityValidation.value,
       dueDate: dueDateValidation.value
     }
@@ -253,15 +253,15 @@ function validatePriority(priority) {
   if (typeof priority !== "string") return { ok: false, value: 'medium' };
   const normalized = priority.trim().toLowerCase();
   return {
-    ok: TODO_PRIORITIES.includes(normalized),
-    value: TODO_PRIORITIES.includes(normalized) ? normalized : 'medium'
+    ok: TASK_PRIORITIES.includes(normalized),
+    value: TASK_PRIORITIES.includes(normalized) ? normalized : 'medium'
   };
 }
 
 function normalizePriority(priority) {
   if (!priority || typeof priority !== "string") return "medium";
   const normalized = priority.trim().toLowerCase();
-  return TODO_PRIORITIES.includes(normalized) ? normalized : "medium";
+  return TASK_PRIORITIES.includes(normalized) ? normalized : "medium";
 }
 
 function normalizeDueDate(dueDate) {
@@ -293,14 +293,14 @@ function getDueDateTime(dueDate) {
   return new Date(dueDate).getTime();
 }
 
-function normalizeTodoForResponse(todo) {
-  const dueDateValidation = normalizeDueDate(todo.dueDate);
+function normalizeTaskForResponse(task) {
+  const dueDateValidation = normalizeDueDate(task.dueDate);
   return {
-    ...todo,
-    title: typeof todo.title === 'string' ? todo.title : '',
-    description: typeof todo.description === 'string' ? todo.description : '',
-    completed: Boolean(todo.completed),
-    priority: normalizePriority(todo.priority),
+    ...task,
+    title: typeof task.title === 'string' ? task.title : '',
+    description: typeof task.description === 'string' ? task.description : '',
+    completed: Boolean(task.completed),
+    priority: normalizePriority(task.priority),
     dueDate: dueDateValidation.ok ? dueDateValidation.value : null
   };
 }
@@ -348,7 +348,7 @@ function createSession(user) {
   return writeSessions(sessions) ? token : null;
 }
 
-function buildDemoTodos(userId, existingTodos) {
+function buildDemoTasks(userId, existingTasks) {
   const now = new Date();
   const dateFromToday = (days) => {
     const date = new Date(now);
@@ -356,7 +356,7 @@ function buildDemoTodos(userId, existingTodos) {
     return date.toISOString();
   };
   const dateOnlyFromToday = (days) => dateFromToday(days).slice(0, 10);
-  let nextId = getNextId(existingTodos);
+  let nextId = getNextId(existingTasks);
   return [
     {
       id: nextId++,
@@ -405,12 +405,12 @@ function buildDemoTodos(userId, existingTodos) {
   ];
 }
 
-function seedDemoTodos(userId) {
-  const todos = readTodos();
-  if (todos.some(todo => todo.userId === userId)) return todos;
-  const seededTodos = todos.concat(buildDemoTodos(userId, todos));
-  if (!writeTodos(seededTodos)) return null;
-  return seededTodos;
+function seedDemoTasks(userId) {
+  const tasks = readTasks();
+  if (tasks.some(task => task.userId === userId)) return tasks;
+  const seededTasks = tasks.concat(buildDemoTasks(userId, tasks));
+  if (!writeTasks(seededTasks)) return null;
+  return seededTasks;
 }
 
 app.get('/health', (req, res) => {
@@ -435,21 +435,21 @@ app.post('/signup', rateLimit('signup'), (req, res) => {
   const user = { id: getNextId(users), name, email, password: hashPassword(password) };
   users.push(user);
   if (!writeUsers(users)) return res.status(500).json({ error: 'Failed to write users file.' });
-  // Add default todo for new user
-  const todos = readTodos();
-  if (!todos.some(t => t.userId === user.id)) {
-    todos.push({
-      id: getNextId(todos),
+  // Add default task for new user
+  const tasks = readTasks();
+  if (!tasks.some(t => t.userId === user.id)) {
+    tasks.push({
+      id: getNextId(tasks),
       userId: user.id,
-      title: 'Welcome to your To-Do List!',
-      description: 'This is your first todo. You can edit or delete it.',
+      title: 'Welcome to RisingCurve Tasks',
+      description: 'Use this workspace to plan, prioritize, and track work.',
       completed: false,
       priority: 'medium',
       dueDate: null,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     });
-    if (!writeTodos(todos, res)) return;
+    if (!writeTasks(tasks, res)) return;
   }
   res.status(201).json({ message: 'Signup successful.' });
 });
@@ -488,7 +488,7 @@ app.post('/demo-login', rateLimit('demo-login'), (req, res) => {
     users.push(user);
     if (!writeUsers(users)) return res.status(500).json({ error: 'Failed to write users file.' });
   }
-  if (!seedDemoTodos(user.id)) return res.status(500).json({ error: 'Failed to seed demo todos.' });
+  if (!seedDemoTasks(user.id)) return res.status(500).json({ error: 'Failed to seed demo tasks.' });
   const token = createSession(user);
   if (!token) return res.status(500).json({ error: 'Failed to create session.' });
   res.status(200).json({ token, name: user.name, email: user.email });
@@ -512,33 +512,33 @@ function requireAuth(req, res, next) {
   next();
 }
 
-// GET /todos - Retrieve all todo items, with optional search/filter/sort
-app.get('/todos', requireAuth, (req, res) => {
-  let todos = readTodos().filter(t => t.userId === req.userId).map(normalizeTodoForResponse);
+// GET /tasks - Retrieve all task items, with optional search/filter/sort
+app.get('/tasks', requireAuth, (req, res) => {
+  let tasks = readTasks().filter(t => t.userId === req.userId).map(normalizeTaskForResponse);
   const { search, filter, sort, priority } = req.query;
   if (search) {
     const s = String(search).trim().toLowerCase();
     if (s.length > SEARCH_MAX_LENGTH) return res.status(400).json({ error: `Search must be ${SEARCH_MAX_LENGTH} characters or fewer.` });
-    todos = todos.filter(t => t.title.toLowerCase().includes(s) || t.description.toLowerCase().includes(s));
+    tasks = tasks.filter(t => t.title.toLowerCase().includes(s) || t.description.toLowerCase().includes(s));
   }
-  if (filter && !TODO_FILTERS.includes(filter)) return res.status(400).json({ error: 'Invalid filter.' });
-  if (sort && !TODO_SORTS.includes(sort)) return res.status(400).json({ error: 'Invalid sort.' });
-  if (filter === 'completed') todos = todos.filter(t => t.completed);
-  if (filter === 'active') todos = todos.filter(t => !t.completed);
+  if (filter && !TASK_FILTERS.includes(filter)) return res.status(400).json({ error: 'Invalid filter.' });
+  if (sort && !TASK_SORTS.includes(sort)) return res.status(400).json({ error: 'Invalid sort.' });
+  if (filter === 'completed') tasks = tasks.filter(t => t.completed);
+  if (filter === 'active') tasks = tasks.filter(t => !t.completed);
   if (filter === 'overdue') {
     const now = Date.now();
-    todos = todos.filter(t => !t.completed && t.dueDate && getDueDateTime(t.dueDate) < now);
+    tasks = tasks.filter(t => !t.completed && t.dueDate && getDueDateTime(t.dueDate) < now);
   }
   if (priority) {
     const priorityValidation = validatePriority(priority);
     if (!priorityValidation.ok) return res.status(400).json({ error: 'Invalid priority.' });
-    todos = todos.filter(t => (t.priority || 'medium') === priorityValidation.value);
+    tasks = tasks.filter(t => (t.priority || 'medium') === priorityValidation.value);
   }
-  if (sort === 'title') todos = todos.sort((a, b) => a.title.localeCompare(b.title));
-  if (sort === 'createdAt') todos = todos.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  if (sort === 'updatedAt') todos = todos.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+  if (sort === 'title') tasks = tasks.sort((a, b) => a.title.localeCompare(b.title));
+  if (sort === 'createdAt') tasks = tasks.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  if (sort === 'updatedAt') tasks = tasks.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
   if (sort === 'dueDate') {
-    todos = todos.sort((a, b) => {
+    tasks = tasks.sort((a, b) => {
       const aTime = getDueDateTime(a.dueDate);
       const bTime = getDueDateTime(b.dueDate);
       return aTime - bTime;
@@ -546,53 +546,53 @@ app.get('/todos', requireAuth, (req, res) => {
   }
   if (sort === 'priority') {
     const priorityRank = { low: 1, medium: 2, high: 3 };
-    todos = todos.sort((a, b) => {
+    tasks = tasks.sort((a, b) => {
       const right = priorityRank[(b.priority || 'medium')] || 2;
       const left = priorityRank[(a.priority || 'medium')] || 2;
       if (right === left) return new Date(b.updatedAt) - new Date(a.updatedAt);
       return right - left;
     });
   }
-  res.status(200).json(todos);
+  res.status(200).json(tasks);
 });
-// GET /todos/stats - summary stats for dashboard
-app.get('/todos/stats', requireAuth, (req, res) => {
-  const todos = readTodos().filter(t => t.userId === req.userId).map(normalizeTodoForResponse);
+// GET /tasks/stats - summary stats for dashboard
+app.get('/tasks/stats', requireAuth, (req, res) => {
+  const tasks = readTasks().filter(t => t.userId === req.userId).map(normalizeTaskForResponse);
   const now = Date.now();
   const byPriority = { low: 0, medium: 0, high: 0 };
-  todos.forEach((todo) => {
-    const p = todo.priority || 'medium';
+  tasks.forEach((task) => {
+    const p = task.priority || 'medium';
     byPriority[p] = (byPriority[p] || 0) + 1;
   });
   res.status(200).json({
-    total: todos.length,
-    completed: todos.filter(t => t.completed).length,
-    active: todos.filter(t => !t.completed).length,
-    overdue: todos.filter(t => !t.completed && t.dueDate && getDueDateTime(t.dueDate) < now).length,
+    total: tasks.length,
+    completed: tasks.filter(t => t.completed).length,
+    active: tasks.filter(t => !t.completed).length,
+    overdue: tasks.filter(t => !t.completed && t.dueDate && getDueDateTime(t.dueDate) < now).length,
     byPriority
   });
 });
 
-// GET /todos/:id - Retrieve a specific todo item by ID
-app.get('/todos/:id', requireAuth, (req, res) => {
-  const todoID = parsePositiveId(req.params.id);
-  if (!todoID) return res.status(400).json({ error: 'Invalid todo id.' });
-  const todos = readTodos();
-  const todo = todos.find((x) => x.id === todoID && x.userId === req.userId);
-  if (todo) {
-    res.status(200).json(normalizeTodoForResponse(todo));
+// GET /tasks/:id - Retrieve a specific task item by ID
+app.get('/tasks/:id', requireAuth, (req, res) => {
+  const taskID = parsePositiveId(req.params.id);
+  if (!taskID) return res.status(400).json({ error: 'Invalid task id.' });
+  const tasks = readTasks();
+  const task = tasks.find((x) => x.id === taskID && x.userId === req.userId);
+  if (task) {
+    res.status(200).json(normalizeTaskForResponse(task));
   } else {
     res.status(404).send({ error: 'Record Not Found!' });
   }
 });
 
-// POST /todos - Create a new todo item
-app.post('/todos', requireAuth, (req, res) => {
-  const todos = readTodos();
-  const validation = validateTodoInput(req.body);
+// POST /tasks - Create a new task item
+app.post('/tasks', requireAuth, (req, res) => {
+  const tasks = readTasks();
+  const validation = validateTaskInput(req.body);
   if (!validation.ok) return res.status(400).json({ error: validation.errors.join(' ') });
-  const newTodo = {
-    id: getNextId(todos),
+  const newTask = {
+    id: getNextId(tasks),
     userId: req.userId,
     title: validation.normalized.title,
     description: validation.normalized.description,
@@ -602,22 +602,22 @@ app.post('/todos', requireAuth, (req, res) => {
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
-  todos.push(newTodo);
-  if (!writeTodos(todos, res)) return;
-  res.status(201).json(newTodo);
+  tasks.push(newTask);
+  if (!writeTasks(tasks, res)) return;
+  res.status(201).json(newTask);
 });
 
-// PUT /todos/:id - Update an existing todo item by ID
-app.put('/todos/:id', requireAuth, (req, res) => {
-  const todos = readTodos();
-  const todoID = parsePositiveId(req.params.id);
-  if (!todoID) return res.status(400).json({ error: 'Invalid todo id.' });
-  const todoIndex = todos.findIndex((data) => data.id === todoID && data.userId === req.userId);
-  if (todoIndex !== -1) {
-    const validation = validateTodoInput(req.body);
+// PUT /tasks/:id - Update an existing task item by ID
+app.put('/tasks/:id', requireAuth, (req, res) => {
+  const tasks = readTasks();
+  const taskID = parsePositiveId(req.params.id);
+  if (!taskID) return res.status(400).json({ error: 'Invalid task id.' });
+  const taskIndex = tasks.findIndex((data) => data.id === taskID && data.userId === req.userId);
+  if (taskIndex !== -1) {
+    const validation = validateTaskInput(req.body);
     if (!validation.ok) return res.status(400).json({ error: validation.errors.join(' ') });
-    const updatedTodo = {
-      ...todos[todoIndex],
+    const updatedTask = {
+      ...tasks[taskIndex],
       title: validation.normalized.title,
       description: validation.normalized.description,
       completed: validation.normalized.completed,
@@ -625,39 +625,39 @@ app.put('/todos/:id', requireAuth, (req, res) => {
       dueDate: validation.normalized.dueDate,
       updatedAt: new Date().toISOString(),
     };
-    todos[todoIndex] = updatedTodo;
-    if (!writeTodos(todos, res)) return;
-    res.status(200).json(updatedTodo);
+    tasks[taskIndex] = updatedTask;
+    if (!writeTasks(tasks, res)) return;
+    res.status(200).json(updatedTask);
   } else {
     res.status(404).json({ error: 'Record not found...' });
   }
 });
 
-// PATCH /todos/:id/toggle - Toggle completion status
-app.patch('/todos/:id/toggle', requireAuth, (req, res) => {
-  const todos = readTodos();
-  const todoID = parsePositiveId(req.params.id);
-  if (!todoID) return res.status(400).json({ error: 'Invalid todo id.' });
-  const todoIndex = todos.findIndex((data) => data.id === todoID && data.userId === req.userId);
-  if (todoIndex !== -1) {
-    todos[todoIndex].completed = !todos[todoIndex].completed;
-    todos[todoIndex].updatedAt = new Date().toISOString();
-    if (!writeTodos(todos, res)) return;
-    res.status(200).json(todos[todoIndex]);
+// PATCH /tasks/:id/toggle - Toggle completion status
+app.patch('/tasks/:id/toggle', requireAuth, (req, res) => {
+  const tasks = readTasks();
+  const taskID = parsePositiveId(req.params.id);
+  if (!taskID) return res.status(400).json({ error: 'Invalid task id.' });
+  const taskIndex = tasks.findIndex((data) => data.id === taskID && data.userId === req.userId);
+  if (taskIndex !== -1) {
+    tasks[taskIndex].completed = !tasks[taskIndex].completed;
+    tasks[taskIndex].updatedAt = new Date().toISOString();
+    if (!writeTasks(tasks, res)) return;
+    res.status(200).json(tasks[taskIndex]);
   } else {
     res.status(404).json({ error: 'Record not found...' });
   }
 });
 
-// DELETE /todos/:id - Delete a todo item by ID
-app.delete('/todos/:id', requireAuth, (req, res) => {
-  const todos = readTodos();
-  const todoID = parsePositiveId(req.params.id);
-  if (!todoID) return res.status(400).json({ error: 'Invalid todo id.' });
-  const index = todos.findIndex((x) => x.id === todoID && x.userId === req.userId);
+// DELETE /tasks/:id - Delete a task item by ID
+app.delete('/tasks/:id', requireAuth, (req, res) => {
+  const tasks = readTasks();
+  const taskID = parsePositiveId(req.params.id);
+  if (!taskID) return res.status(400).json({ error: 'Invalid task id.' });
+  const index = tasks.findIndex((x) => x.id === taskID && x.userId === req.userId);
   if (index !== -1) {
-    const deleted = todos.splice(index, 1);
-    if (!writeTodos(todos, res)) return;
+    const deleted = tasks.splice(index, 1);
+    if (!writeTasks(tasks, res)) return;
     res.status(200).json(deleted[0]);
   } else {
     res.status(404).json({ error: 'Record Not Found' });

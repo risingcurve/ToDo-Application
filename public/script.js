@@ -3,13 +3,13 @@ const API_BASE = window.location.origin;
 let authToken = getStoredAuth('token');
 let currentName = getStoredAuth('name');
 let currentEmail = getStoredAuth('email');
-let currentTodos = [];
+let currentTasks = [];
 let currentFilter = 'all';
 let currentPriorityFilter = 'all';
 let currentSort = 'createdAt';
 let currentSearch = '';
 let currentView = getStoredAuth('viewMode') || 'grid';
-let editingTodoId = null;
+let editingTaskId = null;
 let isEditMode = false;
 let toastTimer = null;
 let fetchController = null;
@@ -106,28 +106,28 @@ function setLoading(loading) {
   }
 }
 
-function setTodoShellVisibility(isVisible) {
-  document.querySelector('.todo-controls').hidden = !isVisible;
+function setTaskShellVisibility(isVisible) {
+  document.querySelector('.task-controls').hidden = !isVisible;
   byId('stats-summary').hidden = !isVisible;
   byId('progress-summary').hidden = !isVisible;
-  document.querySelector('.todo-board').hidden = !isVisible;
-  byId('add-todo-btn').hidden = !isVisible;
+  document.querySelector('.task-board').hidden = !isVisible;
+  byId('add-task-btn').hidden = !isVisible;
   byId('quick-add-btn').hidden = !isVisible;
   byId('workspace-subtitle').textContent = isVisible
     ? `${currentName || 'Your'} workspace is ready.`
     : 'Sign in to load your workspace.';
 }
 
-function buildTodosUrl() {
+function buildTasksUrl() {
   const params = new URLSearchParams();
   if (currentFilter !== 'all') params.set('filter', currentFilter);
   if (currentPriorityFilter !== 'all') params.set('priority', currentPriorityFilter);
   if (currentSearch.trim()) params.set('search', currentSearch.trim());
   params.set('sort', currentSort);
-  return `${API_BASE}/todos?${params.toString()}`;
+  return `${API_BASE}/tasks?${params.toString()}`;
 }
 
-async function fetchAndRenderTodos({ showLoading = true } = {}) {
+async function fetchAndRenderTasks({ showLoading = true } = {}) {
   if (!checkAuth()) return;
   if (fetchController) {
     fetchController.abort();
@@ -136,17 +136,17 @@ async function fetchAndRenderTodos({ showLoading = true } = {}) {
   fetchController = controller;
   if (showLoading) setLoading(true);
   try {
-    const [todos, stats] = await Promise.all([
-      fetchWithAuth(buildTodosUrl(), { signal: controller.signal }).then(parseJsonResponse),
-      fetchWithAuth(`${API_BASE}/todos/stats`, { signal: controller.signal }).then(parseJsonResponse)
+    const [tasks, stats] = await Promise.all([
+      fetchWithAuth(buildTasksUrl(), { signal: controller.signal }).then(parseJsonResponse),
+      fetchWithAuth(`${API_BASE}/tasks/stats`, { signal: controller.signal }).then(parseJsonResponse)
     ]);
     if (controller !== fetchController) return;
-    renderTodos(todos);
+    renderTasks(tasks);
     renderStats(stats);
   } catch (err) {
     if (err.name === 'AbortError') return;
-    renderErrorState(err.message || 'Unable to load todos.');
-    showToast(err.message || 'Unable to load todos.');
+    renderErrorState(err.message || 'Unable to load tasks.');
+    showToast(err.message || 'Unable to load tasks.');
   } finally {
     if (controller === fetchController) {
       fetchController = null;
@@ -167,79 +167,79 @@ function renderErrorState(message) {
   retry.type = 'button';
   retry.className = 'primary-btn compact';
   retry.textContent = 'Retry';
-  retry.onclick = () => fetchAndRenderTodos();
+  retry.onclick = () => fetchAndRenderTasks();
   empty.append(title, detail, retry);
   outputContainer.appendChild(empty);
 }
 
-function scheduleFetchAndRenderTodos(delay = 250) {
+function scheduleFetchAndRenderTasks(delay = 250) {
   clearTimeout(searchDebounceTimer);
-  searchDebounceTimer = setTimeout(() => fetchAndRenderTodos({ showLoading: false }), delay);
+  searchDebounceTimer = setTimeout(() => fetchAndRenderTasks({ showLoading: false }), delay);
 }
 
-function renderTodos(data = []) {
-  currentTodos = Array.isArray(data) ? data : [];
+function renderTasks(data = []) {
+  currentTasks = Array.isArray(data) ? data : [];
   const outputContainer = document.querySelector('.outputData');
   outputContainer.innerHTML = '';
   updateFilterSortFeedback();
 
-  if (!currentTodos.length) {
+  if (!currentTasks.length) {
     renderEmptyState(outputContainer);
     return;
   }
 
-  currentTodos.forEach((todo) => {
+  currentTasks.forEach((task) => {
     const card = document.createElement('article');
-    const isOverdue = todo.dueDate && !todo.completed && getDueDateTime(todo.dueDate) < Date.now();
-    card.className = `output ${todo.completed ? 'completed' : ''} ${isOverdue ? 'overdue' : ''}`.trim();
-    card.dataset.priority = todo.priority || 'medium';
+    const isOverdue = task.dueDate && !task.completed && getDueDateTime(task.dueDate) < Date.now();
+    card.className = `output ${task.completed ? 'completed' : ''} ${isOverdue ? 'overdue' : ''}`.trim();
+    card.dataset.priority = task.priority || 'medium';
 
     const badge = document.createElement('span');
-    badge.className = `status-badge ${todo.completed ? 'completed' : 'active'}`;
-    badge.textContent = todo.completed ? 'Completed' : isOverdue ? 'Overdue' : 'Active';
+    badge.className = `status-badge ${task.completed ? 'completed' : 'active'}`;
+    badge.textContent = task.completed ? 'Completed' : isOverdue ? 'Overdue' : 'Active';
 
     const header = document.createElement('div');
-    header.className = 'todo-card-header';
+    header.className = 'task-card-header';
 
     const title = document.createElement('h2');
-    title.className = 'todo-title';
-    title.textContent = todo.title;
+    title.className = 'task-title';
+    title.textContent = task.title;
     header.append(title, badge);
 
     const desc = document.createElement('p');
-    desc.className = 'todo-description';
-    desc.textContent = todo.description;
+    desc.className = 'task-description';
+    desc.textContent = task.description;
 
     const priority = document.createElement('div');
-    const priorityValue = todo.priority || 'medium';
-    priority.className = `todo-priority priority-${priorityValue}`;
+    const priorityValue = task.priority || 'medium';
+    priority.className = `task-priority priority-${priorityValue}`;
     priority.textContent = `Priority: ${priorityValue.toUpperCase()}`;
 
     const dueDate = document.createElement('div');
-    dueDate.className = 'todo-due-date';
-    dueDate.textContent = getDueDateLabel(todo.dueDate, isOverdue);
+    dueDate.className = 'task-due-date';
+    dueDate.textContent = getDueDateLabel(task.dueDate, isOverdue);
     if (isOverdue) dueDate.classList.add('overdue');
-    if (!isOverdue && isDueSoon(todo.dueDate)) dueDate.classList.add('due-soon');
+    if (!isOverdue && isDueSoon(task.dueDate)) dueDate.classList.add('due-soon');
 
     const timestamps = document.createElement('div');
-    timestamps.className = 'todo-timestamp';
-    timestamps.textContent = `Created ${formatDateTime(todo.createdAt)} | Updated ${formatDateTime(todo.updatedAt)}`;
+    timestamps.className = 'task-timestamp';
+    timestamps.textContent = `Created ${formatDateTime(task.createdAt)} | Updated ${formatDateTime(task.updatedAt)}`;
 
     const actions = document.createElement('div');
-    actions.className = 'todo-actions';
+    actions.className = 'task-actions';
     actions.append(
-      buildTodoButton(
-        todo.completed ? 'Reopen' : 'Complete',
+      buildTaskButton(
+        task.completed ? 'Reopen' : 'Complete',
         'toggle',
-        () => toggleComplete(todo.id),
-        `${todo.completed ? 'Reopen' : 'Complete'} ${todo.title}`
+        () => toggleComplete(task.id),
+        `${task.completed ? 'Reopen' : 'Complete'} ${task.title}`
       ),
-      buildTodoButton('Delete', 'delete', () => confirmDelete(todo), `Delete ${todo.title}`),
-      buildTodoButton('Edit', 'edit', () => openEditModal(todo), `Edit ${todo.title}`)
+      buildTaskButton('Delete', 'delete', () => confirmDelete(task), `Delete ${task.title}`),
+      buildTaskButton('Edit', 'edit', () => openEditModal(task), `Edit ${task.title}`)
     );
 
     const meta = document.createElement('div');
-    meta.className = 'todo-meta';
+    meta.className = 'task-meta';
     meta.append(priority, dueDate);
 
     card.append(header, desc, meta, timestamps, actions);
@@ -264,10 +264,10 @@ function renderEmptyState(container) {
   container.appendChild(empty);
 }
 
-function buildTodoButton(label, className, onClick, ariaLabel = label) {
+function buildTaskButton(label, className, onClick, ariaLabel = label) {
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = `todo-btn ${className}`;
+  button.className = `task-btn ${className}`;
   button.setAttribute('aria-label', ariaLabel);
   button.textContent = label;
   button.onclick = onClick;
@@ -358,8 +358,8 @@ function clearStats() {
 
 function openCreateModal() {
   isEditMode = false;
-  editingTodoId = null;
-  byId('modal-title').textContent = 'Add To-Do';
+  editingTaskId = null;
+  byId('modal-title').textContent = 'Add Task';
   byId('save-edit-btn').textContent = 'Add';
   byId('edit-title').value = '';
   byId('edit-desc').value = '';
@@ -372,16 +372,16 @@ function openCreateModal() {
   setTimeout(() => byId('edit-title').focus(), 100);
 }
 
-function openEditModal(todo) {
+function openEditModal(task) {
   isEditMode = true;
-  editingTodoId = todo.id;
-  byId('modal-title').textContent = 'Edit To-Do';
+  editingTaskId = task.id;
+  byId('modal-title').textContent = 'Edit Task';
   byId('save-edit-btn').textContent = 'Save';
-  byId('edit-title').value = todo.title;
-  byId('edit-desc').value = todo.description;
-  byId('edit-completed').checked = todo.completed;
-  byId('edit-due-date').value = getDateInputValue(todo.dueDate);
-  byId('edit-priority').value = todo.priority || 'medium';
+  byId('edit-title').value = task.title;
+  byId('edit-desc').value = task.description;
+  byId('edit-completed').checked = task.completed;
+  byId('edit-due-date').value = getDateInputValue(task.dueDate);
+  byId('edit-priority').value = task.priority || 'medium';
   byId('completed-checkbox-field').hidden = false;
   setFormError('');
   showModal('edit-modal');
@@ -390,7 +390,7 @@ function openEditModal(todo) {
 
 function closeEditModal() {
   hideModal('edit-modal');
-  editingTodoId = null;
+  editingTaskId = null;
   isEditMode = false;
   setFormSubmitting(false);
   setFormError('');
@@ -462,7 +462,7 @@ function isTypingTarget(element) {
 }
 
 function setFormError(message) {
-  const formError = byId('todo-form-error');
+  const formError = byId('task-form-error');
   formError.textContent = message;
   formError.hidden = !message;
 }
@@ -517,7 +517,7 @@ function setAuth(token, name, email) {
   byId('user-info').textContent = `${name} (${email})`;
   hideAuthButtons();
   closeAuthModal({ restoreFocus: false });
-  fetchAndRenderTodos();
+  fetchAndRenderTasks();
 }
 
 function showAuthButtons() {
@@ -525,14 +525,14 @@ function showAuthButtons() {
   byId('register-btn').hidden = false;
   byId('logout-btn').hidden = true;
   byId('user-info').textContent = '';
-  setTodoShellVisibility(false);
+  setTaskShellVisibility(false);
 }
 
 function hideAuthButtons() {
   byId('login-btn').hidden = true;
   byId('register-btn').hidden = true;
   byId('logout-btn').hidden = false;
-  setTodoShellVisibility(true);
+  setTaskShellVisibility(true);
 }
 
 function clearAuth() {
@@ -542,7 +542,7 @@ function clearAuth() {
   removeStoredAuth('token');
   removeStoredAuth('name');
   removeStoredAuth('email');
-  currentTodos = [];
+  currentTasks = [];
   clearStats();
   document.querySelector('.outputData').innerHTML = '';
   showAuthButtons();
@@ -558,7 +558,7 @@ function checkAuth() {
   return true;
 }
 
-async function submitTodoForm(event) {
+async function submitTaskForm(event) {
   event.preventDefault();
   const title = byId('edit-title').value.trim();
   const description = byId('edit-desc').value.trim();
@@ -574,8 +574,8 @@ async function submitTodoForm(event) {
   if (title.length > 120) return setFormError('Title must be 120 characters or fewer.');
   if (description.length > 1200) return setFormError('Description must be 1200 characters or fewer.');
 
-  const url = isEditMode && editingTodoId ? `${API_BASE}/todos/${editingTodoId}` : `${API_BASE}/todos`;
-  const method = isEditMode && editingTodoId ? 'PUT' : 'POST';
+  const url = isEditMode && editingTaskId ? `${API_BASE}/tasks/${editingTaskId}` : `${API_BASE}/tasks`;
+  const method = isEditMode && editingTaskId ? 'PUT' : 'POST';
   const body = method === 'POST' ? { ...payload, completed: false } : payload;
 
   setFormError('');
@@ -587,10 +587,10 @@ async function submitTodoForm(event) {
       body: JSON.stringify(body)
     }).then(parseJsonResponse);
     closeEditModal();
-    await fetchAndRenderTodos();
-    showToast(method === 'POST' ? 'Todo created.' : 'Todo updated.');
+    await fetchAndRenderTasks();
+    showToast(method === 'POST' ? 'Task created.' : 'Task updated.');
   } catch (err) {
-    setFormError(err.message || 'Failed to save todo.');
+    setFormError(err.message || 'Failed to save task.');
   } finally {
     setFormSubmitting(false);
   }
@@ -655,22 +655,22 @@ async function loginDemoWorkspace() {
 async function toggleComplete(id) {
   setLoading(true);
   try {
-    await fetchWithAuth(`${API_BASE}/todos/${id}/toggle`, { method: 'PATCH' }).then(parseJsonResponse);
-    await fetchAndRenderTodos();
+    await fetchWithAuth(`${API_BASE}/tasks/${id}/toggle`, { method: 'PATCH' }).then(parseJsonResponse);
+    await fetchAndRenderTasks();
   } catch (err) {
-    showToast(err.message || 'Failed to update todo.');
+    showToast(err.message || 'Failed to update task.');
   }
 }
 
-async function confirmDelete(todo) {
-  if (!(await requestDeleteConfirmation(todo.title))) return;
+async function confirmDelete(task) {
+  if (!(await requestDeleteConfirmation(task.title))) return;
   setLoading(true);
   try {
-    await fetchWithAuth(`${API_BASE}/todos/${todo.id}`, { method: 'DELETE' }).then(parseJsonResponse);
-    await fetchAndRenderTodos();
-    showToast('Todo deleted.');
+    await fetchWithAuth(`${API_BASE}/tasks/${task.id}`, { method: 'DELETE' }).then(parseJsonResponse);
+    await fetchAndRenderTasks();
+    showToast('Task deleted.');
   } catch (err) {
-    showToast(err.message || 'Failed to delete todo.');
+    showToast(err.message || 'Failed to delete task.');
   }
 }
 
@@ -697,7 +697,7 @@ function updateFilterSortFeedback() {
     feedback = document.createElement('div');
     feedback.id = 'filter-sort-feedback';
     feedback.className = 'filter-sort-feedback';
-    document.querySelector('.todo-controls').after(feedback);
+    document.querySelector('.task-controls').after(feedback);
   }
 
   const parts = [];
@@ -720,24 +720,24 @@ function capitalize(value) {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-function exportCurrentTodos() {
-  if (!currentTodos.length) {
-    showToast('There are no todos to export.');
+function exportCurrentTasks() {
+  if (!currentTasks.length) {
+    showToast('There are no tasks to export.');
     return;
   }
 
   const headers = ['id', 'title', 'description', 'completed', 'priority', 'dueDate', 'createdAt', 'updatedAt'];
   const rows = [headers.join(',')];
-  currentTodos.forEach((todo) => {
+  currentTasks.forEach((task) => {
     rows.push([
-      todo.id,
-      csvCell(todo.title),
-      csvCell(todo.description),
-      todo.completed ? 'yes' : 'no',
-      todo.priority || 'medium',
-      todo.dueDate || '',
-      todo.createdAt || '',
-      todo.updatedAt || ''
+      task.id,
+      csvCell(task.title),
+      csvCell(task.description),
+      task.completed ? 'yes' : 'no',
+      task.priority || 'medium',
+      task.dueDate || '',
+      task.createdAt || '',
+      task.updatedAt || ''
     ].join(','));
   });
 
@@ -745,7 +745,7 @@ function exportCurrentTodos() {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = 'todos-export.csv';
+  anchor.download = 'tasks-export.csv';
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);
@@ -770,14 +770,14 @@ function clearFilters() {
   byId('sort-select').value = 'createdAt';
   setSearchClearVisibility();
   syncControlState();
-  fetchAndRenderTodos();
+  fetchAndRenderTasks();
 }
 
 function setStatusFilter(value) {
   currentFilter = value;
   byId('filter-select').value = value;
   syncControlState();
-  fetchAndRenderTodos();
+  fetchAndRenderTasks();
 }
 
 function setViewMode(value) {
@@ -811,10 +811,10 @@ function setSearchClearVisibility() {
 function wireEvents() {
   byId('login-btn').onclick = () => showAuthModal(false);
   byId('register-btn').onclick = () => showAuthModal(true);
-  byId('add-todo-btn').onclick = openCreateModal;
+  byId('add-task-btn').onclick = openCreateModal;
   byId('quick-add-btn').onclick = openCreateModal;
   byId('close-modal').onclick = closeEditModal;
-  byId('todo-form').onsubmit = submitTodoForm;
+  byId('task-form').onsubmit = submitTaskForm;
   byId('auth-form').onsubmit = submitAuthForm;
   byId('demo-login-btn').onclick = loginDemoWorkspace;
   byId('auth-toggle-link').onclick = () => showAuthModal(!isSignupMode);
@@ -829,7 +829,7 @@ function wireEvents() {
   byId('search-input').oninput = (event) => {
     currentSearch = event.target.value;
     setSearchClearVisibility();
-    scheduleFetchAndRenderTodos();
+    scheduleFetchAndRenderTasks();
   };
   byId('filter-select').onchange = (event) => {
     setStatusFilter(event.target.value);
@@ -839,14 +839,14 @@ function wireEvents() {
   });
   byId('priority-filter-select').onchange = (event) => {
     currentPriorityFilter = event.target.value;
-    fetchAndRenderTodos();
+    fetchAndRenderTasks();
   };
   byId('sort-select').onchange = (event) => {
     currentSort = event.target.value;
-    fetchAndRenderTodos();
+    fetchAndRenderTasks();
   };
   byId('clear-filters-btn').onclick = clearFilters;
-  byId('export-btn').onclick = exportCurrentTodos;
+  byId('export-btn').onclick = exportCurrentTasks;
   byId('view-grid-btn').onclick = () => setViewMode('grid');
   byId('view-list-btn').onclick = () => setViewMode('list');
 
@@ -863,7 +863,7 @@ function wireEvents() {
     currentSearch = '';
     setSearchClearVisibility();
     clearTimeout(searchDebounceTimer);
-    fetchAndRenderTodos();
+    fetchAndRenderTasks();
   };
   searchInput.after(clearSearchButton);
 
@@ -900,7 +900,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (authToken && currentName && currentEmail) {
     byId('user-info').textContent = `${currentName} (${currentEmail})`;
     hideAuthButtons();
-    fetchAndRenderTodos();
+    fetchAndRenderTasks();
   } else {
     clearAuth();
     showAuthModal(false);
