@@ -66,6 +66,7 @@ test('client script keeps modal keyboard behavior and safe CSV export', () => {
   assert.match(script, /function getViewContext/);
   assert.match(script, /function formatFilterLabel/);
   assert.match(script, /function setTaskActionPending/);
+  assert.match(script, /function restoreDeletedTask/);
   assert.match(script, /function scrollToTask/);
   assert.match(script, /function jumpToFocusTask/);
   assert.match(script, /function hasActiveFilters/);
@@ -113,6 +114,7 @@ test('styles include presentation states for the prototype workflow', () => {
     '.skeleton-card',
     '.danger-btn',
     '.toast',
+    '.toast-action',
     '.empty-state',
     '.search-clear-btn',
     '.output.is-pending',

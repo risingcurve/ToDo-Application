@@ -80,10 +80,25 @@ async function parseJsonResponse(resp) {
   return data;
 }
 
-function showToast(message) {
+function showToast(message, action = null) {
   const toast = byId('toast');
   if (!toast) return;
-  toast.textContent = message;
+  toast.innerHTML = '';
+  const text = document.createElement('span');
+  text.textContent = message;
+  toast.appendChild(text);
+  if (action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'toast-action';
+    button.textContent = action.label;
+    button.onclick = async () => {
+      clearTimeout(toastTimer);
+      toast.classList.remove('visible');
+      await action.run();
+    };
+    toast.appendChild(button);
+  }
   toast.classList.add('visible');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('visible'), 2800);
@@ -816,10 +831,33 @@ async function confirmDelete(task) {
   try {
     await fetchWithAuth(`${API_BASE}/tasks/${task.id}`, { method: 'DELETE' }).then(parseJsonResponse);
     await fetchAndRenderTasks();
-    showToast('Task deleted.');
+    showToast('Task deleted.', {
+      label: 'Undo',
+      run: () => restoreDeletedTask(task)
+    });
   } catch (err) {
     showToast(err.message || 'Failed to delete task.');
     setTaskActionPending(task.id, false);
+  }
+}
+
+async function restoreDeletedTask(task) {
+  try {
+    await fetchWithAuth(`${API_BASE}/tasks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: task.title,
+        description: task.description,
+        completed: task.completed,
+        priority: task.priority || 'medium',
+        dueDate: task.dueDate || null
+      })
+    }).then(parseJsonResponse);
+    await fetchAndRenderTasks();
+    showToast('Task restored.');
+  } catch (err) {
+    showToast(err.message || 'Failed to restore task.');
   }
 }
 
