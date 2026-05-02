@@ -1089,6 +1089,11 @@ function syncControlState() {
     button.classList.toggle('active', isActive);
     button.setAttribute('aria-pressed', String(isActive));
   });
+  document.querySelectorAll('.priority-segment').forEach((button) => {
+    const isActive = button.dataset.priorityFilter === currentPriorityFilter;
+    button.classList.toggle('active', isActive);
+    button.setAttribute('aria-pressed', String(isActive));
+  });
   [
     ['view-grid-btn', currentView === 'grid'],
     ['view-list-btn', currentView === 'list']
@@ -1154,6 +1159,7 @@ function wireEvents() {
   });
   byId('priority-filter-select').onchange = (event) => {
     currentPriorityFilter = event.target.value;
+    syncControlState();
     fetchAndRenderTasks();
   };
   byId('sort-select').onchange = (event) => {
@@ -1164,6 +1170,16 @@ function wireEvents() {
   byId('export-btn').onclick = exportCurrentTasks;
   byId('view-grid-btn').onclick = () => setViewMode('grid');
   byId('view-list-btn').onclick = () => setViewMode('list');
+  document.querySelectorAll('.priority-segment').forEach((button) => {
+    button.onclick = () => {
+      currentPriorityFilter = currentPriorityFilter === button.dataset.priorityFilter
+        ? 'all'
+        : button.dataset.priorityFilter;
+      byId('priority-filter-select').value = currentPriorityFilter;
+      syncControlState();
+      fetchAndRenderTasks();
+    };
+  });
 
   const searchInput = byId('search-input');
   const clearSearchButton = document.createElement('button');

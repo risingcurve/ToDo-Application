@@ -75,10 +75,10 @@
       </button>
       <article class="insight-card">
         <span class="insight-label">Priority load</span>
-        <div class="priority-meter" aria-hidden="true">
-          <span id="priority-high-bar" class="priority-high"></span>
-          <span id="priority-medium-bar" class="priority-medium"></span>
-          <span id="priority-low-bar" class="priority-low"></span>
+        <div class="priority-meter" role="group" aria-label="Filter tasks by priority">
+          <button id="priority-high-bar" class="priority-segment priority-high" type="button" data-priority-filter="high" aria-label="Filter high priority tasks"></button>
+          <button id="priority-medium-bar" class="priority-segment priority-medium" type="button" data-priority-filter="medium" aria-label="Filter medium priority tasks"></button>
+          <button id="priority-low-bar" class="priority-segment priority-low" type="button" data-priority-filter="low" aria-label="Filter low priority tasks"></button>
         </div>
         <small id="priority-summary-text">No tasks yet.</small>
       </article>

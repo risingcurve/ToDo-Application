@@ -81,6 +81,7 @@ test('client script keeps modal keyboard behavior and safe CSV export', () => {
   assert.match(script, /lastFocusedElement/);
   assert.match(script, /focusTask/);
   assert.match(script, /dataset\.taskId/);
+  assert.match(script, /dataset\.priorityFilter/);
   assert.match(script, /chip-remove/);
   assert.match(script, /if \(!authToken\) return;/);
   assert.match(script, /sessionStorage\.getItem/);
@@ -101,6 +102,7 @@ test('styles include presentation states for the prototype workflow', () => {
     '.action-card',
     '.insight-action',
     '.priority-meter',
+    '.priority-segment',
     '.priority-picker',
     '.priority-option',
     '.date-presets',
