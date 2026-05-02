@@ -693,6 +693,33 @@ body[data-view="list"] .outputData {
   border-left-color: var(--danger);
 }
 
+.output.completed {
+  border-left-color: var(--success);
+  background: linear-gradient(180deg, #fff, #fbfefc);
+}
+
+.output.completed .task-title {
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-color: rgba(4, 120, 87, 0.45);
+  text-decoration-thickness: 2px;
+}
+
+.output.completed .task-description {
+  color: var(--text-soft);
+}
+
+.output.completed .task-btn.toggle {
+  background: var(--surface);
+  border-color: #bbf7d0;
+  color: var(--success);
+}
+
+.output.completed .task-btn.toggle:hover {
+  background: var(--success-soft);
+  border-color: #86efac;
+}
+
 .task-card-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

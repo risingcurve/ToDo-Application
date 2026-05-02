@@ -117,6 +117,7 @@ test('styles include presentation states for the prototype workflow', () => {
     '.search-clear-btn',
     '.output.is-pending',
     '.output.spotlight',
+    '.output.completed',
     '.chip-remove',
     '.modal-open'
   ].forEach((selector) => {
