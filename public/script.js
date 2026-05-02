@@ -20,6 +20,7 @@ let isSignupMode = false;
 let pendingDeleteResolve = null;
 let currentFocusTaskId = null;
 let pendingScrollTaskId = null;
+let isTaskFormSubmitting = false;
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -465,6 +466,7 @@ function openCreateModal() {
   syncPriorityPicker();
   updateTaskFormCounters();
   setFormError('');
+  updateTaskFormState();
   showModal('edit-modal');
   setTimeout(() => byId('edit-title').focus(), 100);
 }
@@ -483,6 +485,7 @@ function openEditModal(task) {
   syncPriorityPicker();
   updateTaskFormCounters();
   setFormError('');
+  updateTaskFormState();
   showModal('edit-modal');
   setTimeout(() => byId('edit-title').focus(), 100);
 }
@@ -567,9 +570,31 @@ function setFormError(message) {
 }
 
 function setFormSubmitting(isSubmitting) {
+  isTaskFormSubmitting = isSubmitting;
+  updateTaskFormState();
+}
+
+function getTaskFormValidation() {
+  const title = byId('edit-title').value.trim();
+  const description = byId('edit-desc').value.trim();
+  if (!title && !description) return { ok: false, message: 'Title and description are required.' };
+  if (!title) return { ok: false, message: 'Title is required.' };
+  if (!description) return { ok: false, message: 'Description is required.' };
+  if (title.length > 120) return { ok: false, message: 'Title must be 120 characters or fewer.' };
+  if (description.length > 1200) return { ok: false, message: 'Description must be 1200 characters or fewer.' };
+  return { ok: true, message: '' };
+}
+
+function updateTaskFormState({ showErrors = false } = {}) {
   const button = byId('save-edit-btn');
-  button.disabled = isSubmitting;
-  button.textContent = isSubmitting ? 'Saving...' : isEditMode ? 'Save' : 'Add';
+  const validation = getTaskFormValidation();
+  button.disabled = isTaskFormSubmitting || !validation.ok;
+  button.textContent = isTaskFormSubmitting ? 'Saving...' : isEditMode ? 'Save' : 'Add';
+  if (validation.ok) {
+    setFormError('');
+  } else if (showErrors) {
+    setFormError(validation.message);
+  }
 }
 
 function updateTaskFormCounters() {
@@ -581,6 +606,7 @@ function updateTaskFormCounters() {
   descriptionCount.textContent = `${descriptionLength}/1200`;
   titleCount.classList.toggle('near-limit', titleLength >= 100);
   descriptionCount.classList.toggle('near-limit', descriptionLength >= 1000);
+  updateTaskFormState({ showErrors: Boolean(byId('task-form-error').textContent) });
 }
 
 function syncPriorityPicker() {
@@ -689,9 +715,11 @@ async function submitTaskForm(event) {
     priority: byId('edit-priority').value
   };
 
-  if (!title || !description) return setFormError('Title and description are required.');
-  if (title.length > 120) return setFormError('Title must be 120 characters or fewer.');
-  if (description.length > 1200) return setFormError('Description must be 1200 characters or fewer.');
+  const validation = getTaskFormValidation();
+  if (!validation.ok) {
+    updateTaskFormState({ showErrors: true });
+    return;
+  }
 
   const url = isEditMode && editingTaskId ? `${API_BASE}/tasks/${editingTaskId}` : `${API_BASE}/tasks`;
   const method = isEditMode && editingTaskId ? 'PUT' : 'POST';
