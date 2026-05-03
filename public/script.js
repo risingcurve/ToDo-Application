@@ -1261,6 +1261,7 @@ function wireEvents() {
   byId('edit-title').oninput = updateTaskFormCounters;
   byId('edit-desc').oninput = updateTaskFormCounters;
   byId('edit-due-date').oninput = syncDatePresets;
+  byId('edit-due-date').onchange = syncDatePresets;
   document.querySelectorAll('.priority-option').forEach((button) => {
     button.onclick = () => {
       byId('edit-priority').value = button.dataset.priority;
