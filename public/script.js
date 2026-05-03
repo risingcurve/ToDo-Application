@@ -232,6 +232,7 @@ function renderTasks(data = []) {
     card.dataset.priority = priorityValue;
     card.dataset.taskId = task.id;
     card.tabIndex = -1;
+    card.setAttribute('aria-busy', 'false');
     card.setAttribute(
       'aria-label',
       `${task.title}. ${capitalize(priorityValue)} priority. ${getDueDateLabel(task.dueDate, isOverdue)}. ${task.completed ? 'Completed' : isOverdue ? 'Overdue' : 'Active'} task.`
@@ -959,6 +960,7 @@ function setTaskActionPending(id, isPending) {
   const card = document.querySelector(`[data-task-id="${id}"]`);
   if (!card) return;
   card.classList.toggle('is-pending', isPending);
+  card.setAttribute('aria-busy', String(isPending));
   card.querySelectorAll('.task-btn').forEach((button) => {
     button.disabled = isPending;
   });

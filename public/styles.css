@@ -693,6 +693,10 @@ body[data-view="list"] .outputData {
   pointer-events: none;
 }
 
+.output[aria-busy="true"] {
+  cursor: progress;
+}
+
 .output.spotlight {
   animation: spotlightPulse 1.4s ease-out;
 }

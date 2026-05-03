@@ -80,7 +80,9 @@ test('client script keeps modal keyboard behavior and safe CSV export', () => {
   assert.match(script, /function scrollToTask/);
   assert.match(script, /function jumpToFocusTask/);
   assert.match(script, /card\.tabIndex = -1/);
+  assert.match(script, /aria-busy', 'false'/);
   assert.match(script, /card\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(script, /aria-busy', String\(isPending\)/);
   assert.match(script, /function hasActiveFilters/);
   assert.match(script, /function updateToolbarAvailability/);
   assert.match(script, /function clearFilterSortFeedback/);
@@ -149,6 +151,7 @@ test('styles include presentation states for the prototype workflow', () => {
     assert.match(styles, new RegExp(selector.replace('.', '\\.')));
   });
   assert.ok(styles.includes('.task-board[aria-busy="true"]'));
+  assert.ok(styles.includes('.output[aria-busy="true"]'));
   assert.match(styles, /body\[data-view="list"\]/);
   assert.doesNotMatch(styles, /letter-spacing:\s*-/);
 });
