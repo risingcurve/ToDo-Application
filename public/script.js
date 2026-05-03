@@ -139,6 +139,8 @@ function setTaskShellVisibility(isVisible) {
   document.querySelector('.task-board').hidden = !isVisible;
   byId('add-task-btn').hidden = !isVisible;
   byId('quick-add-btn').hidden = !isVisible;
+  const feedback = byId('filter-sort-feedback');
+  if (feedback) feedback.hidden = !isVisible || feedback.childElementCount === 0;
   byId('workspace-subtitle').textContent = isVisible
     ? `${currentName || 'Your'} workspace is ready.`
     : 'Sign in to load your workspace.';
@@ -768,6 +770,7 @@ function clearAuth() {
   currentTasks = [];
   clearStats();
   document.querySelector('.outputData').innerHTML = '';
+  clearFilterSortFeedback();
   showAuthButtons();
 }
 
@@ -1068,8 +1071,16 @@ function updateFilterSortFeedback() {
     };
     feedback.appendChild(chip);
   });
-  feedback.style.display = parts.length ? 'block' : 'none';
+  feedback.hidden = !parts.length;
+  feedback.style.display = '';
   updateToolbarAvailability();
+}
+
+function clearFilterSortFeedback() {
+  const feedback = byId('filter-sort-feedback');
+  if (!feedback) return;
+  feedback.innerHTML = '';
+  feedback.hidden = true;
 }
 
 function hasActiveFilters() {
