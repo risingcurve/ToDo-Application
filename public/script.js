@@ -124,6 +124,11 @@ function setLoading(loading) {
   }
 }
 
+function setTaskBoardBusy(isBusy) {
+  const taskBoard = document.querySelector('.task-board');
+  if (taskBoard) taskBoard.setAttribute('aria-busy', String(isBusy));
+}
+
 function setTaskShellVisibility(isVisible) {
   document.querySelector('.task-controls').hidden = !isVisible;
   byId('stats-summary').hidden = !isVisible;
@@ -147,12 +152,16 @@ function buildTasksUrl() {
 }
 
 async function fetchAndRenderTasks({ showLoading = true } = {}) {
-  if (!checkAuth()) return;
+  if (!checkAuth()) {
+    setTaskBoardBusy(false);
+    return;
+  }
   if (fetchController) {
     fetchController.abort();
   }
   const controller = new AbortController();
   fetchController = controller;
+  setTaskBoardBusy(true);
   if (showLoading) setLoading(true);
   try {
     const [tasks, stats] = await Promise.all([
@@ -169,6 +178,7 @@ async function fetchAndRenderTasks({ showLoading = true } = {}) {
   } finally {
     if (controller === fetchController) {
       fetchController = null;
+      setTaskBoardBusy(false);
     }
   }
 }

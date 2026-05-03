@@ -50,6 +50,7 @@ test('main page is self-contained and exposes demo-ready controls', () => {
   assert.match(html, /data-view="grid"/);
   assert.match(html, /role="dialog"/);
   assert.match(html, /aria-modal="true"/);
+  assert.match(html, /aria-busy="false"/);
   assert.match(html, /tabindex="-1"/);
 });
 
@@ -62,6 +63,7 @@ test('client script keeps modal keyboard behavior and safe CSV export', () => {
   assert.match(script, /delete-modal-description/);
   assert.match(script, /tab-count-all/);
   assert.match(script, /function renderErrorState/);
+  assert.match(script, /function setTaskBoardBusy/);
   assert.match(script, /function renderWorkloadSummary/);
   assert.match(script, /function getViewContext/);
   assert.match(script, /function formatFilterLabel/);
@@ -114,6 +116,7 @@ test('styles include presentation states for the prototype workflow', () => {
     '.view-toggle',
     '.progress-summary',
     '.skeleton-card',
+    '.task-board',
     '.danger-btn',
     '.toast',
     '.toast-action',
@@ -127,6 +130,7 @@ test('styles include presentation states for the prototype workflow', () => {
   ].forEach((selector) => {
     assert.match(styles, new RegExp(selector.replace('.', '\\.')));
   });
+  assert.ok(styles.includes('.task-board[aria-busy="true"]'));
   assert.match(styles, /body\[data-view="list"\]/);
   assert.doesNotMatch(styles, /letter-spacing:\s*-/);
 });

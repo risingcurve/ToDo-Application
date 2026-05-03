@@ -651,6 +651,10 @@ button:disabled {
   width: 100%;
 }
 
+.task-board[aria-busy="true"] {
+  cursor: progress;
+}
+
 .outputData {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
