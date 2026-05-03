@@ -199,6 +199,17 @@
       </form>
     </div>
   </div>
+  <div id="discard-modal" class="modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="discard-modal-title" aria-describedby="discard-modal-description">
+    <div class="modal-overlay"></div>
+    <div class="modal-content compact-modal" tabindex="-1">
+      <h2 id="discard-modal-title">Discard changes?</h2>
+      <p id="discard-modal-description">Unsaved edits will be lost.</p>
+      <div class="modal-actions">
+        <button id="cancel-discard-btn" class="ghost-btn" type="button">Keep editing</button>
+        <button id="confirm-discard-btn" class="danger-btn" type="button">Discard</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Login/Signup Modal -->
   <div id="auth-modal" class="modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">

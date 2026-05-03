@@ -40,7 +40,10 @@ test('main page is self-contained and exposes demo-ready controls', () => {
     'demo-login-btn',
     'export-btn',
     'auth-modal',
-    'delete-modal'
+    'delete-modal',
+    'discard-modal',
+    'cancel-discard-btn',
+    'confirm-discard-btn'
   ].forEach((id) => {
     assert.match(html, new RegExp(`id="${id}"`));
   });
@@ -60,6 +63,9 @@ test('client script keeps modal keyboard behavior and safe CSV export', () => {
   assert.match(script, /function trapModalFocus/);
   assert.match(script, /function setViewMode/);
   assert.match(script, /function requestDeleteConfirmation/);
+  assert.match(script, /function requestDiscardConfirmation/);
+  assert.match(script, /function isTaskFormDirty/);
+  assert.match(script, /function getTaskFormSnapshot/);
   assert.match(script, /delete-modal-description/);
   assert.match(script, /tab-count-all/);
   assert.match(script, /function renderErrorState/);

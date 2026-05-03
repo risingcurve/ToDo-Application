@@ -18,9 +18,11 @@ let activeModalId = null;
 let lastFocusedElement = null;
 let isSignupMode = false;
 let pendingDeleteResolve = null;
+let pendingDiscardResolve = null;
 let currentFocusTaskId = null;
 let pendingScrollTaskId = null;
 let isTaskFormSubmitting = false;
+let taskFormInitialSnapshot = '';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -492,6 +494,7 @@ function openCreateModal() {
   updateTaskFormCounters();
   setFormError('');
   updateTaskFormState();
+  taskFormInitialSnapshot = getTaskFormSnapshot();
   showModal('edit-modal');
   setTimeout(() => byId('edit-title').focus(), 100);
 }
@@ -511,14 +514,27 @@ function openEditModal(task) {
   updateTaskFormCounters();
   setFormError('');
   updateTaskFormState();
+  taskFormInitialSnapshot = getTaskFormSnapshot();
   showModal('edit-modal');
   setTimeout(() => byId('edit-title').focus(), 100);
 }
 
-function closeEditModal() {
+function closeEditModal(options = {}) {
+  const force = options?.force === true;
+  if (!force && isTaskFormDirty()) {
+    requestDiscardConfirmation().then((confirmed) => {
+      if (confirmed) {
+        closeEditModal({ force: true });
+      } else {
+        reactivateEditModal();
+      }
+    });
+    return;
+  }
   hideModal('edit-modal');
   editingTaskId = null;
   isEditMode = false;
+  taskFormInitialSnapshot = '';
   setFormSubmitting(false);
   setFormError('');
 }
@@ -586,6 +602,22 @@ function isTypingTarget(element) {
   if (!element) return false;
   const tagName = element.tagName;
   return element.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(tagName);
+}
+
+function getTaskFormSnapshot() {
+  return JSON.stringify({
+    title: byId('edit-title').value,
+    description: byId('edit-desc').value,
+    completed: byId('edit-completed').checked,
+    dueDate: byId('edit-due-date').value,
+    priority: byId('edit-priority').value
+  });
+}
+
+function isTaskFormDirty() {
+  return byId('edit-modal').getAttribute('aria-hidden') === 'false' &&
+    taskFormInitialSnapshot &&
+    taskFormInitialSnapshot !== getTaskFormSnapshot();
 }
 
 function setFormError(message) {
@@ -758,7 +790,7 @@ async function submitTaskForm(event) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     }).then(parseJsonResponse);
-    closeEditModal();
+    closeEditModal({ force: true });
     await fetchAndRenderTasks();
     showToast(method === 'POST' ? 'Task created.' : 'Task updated.');
   } catch (err) {
@@ -921,6 +953,29 @@ function closeDeleteModal(confirmed = false) {
     pendingDeleteResolve = null;
   }
   hideModal('delete-modal');
+}
+
+function requestDiscardConfirmation() {
+  if (pendingDiscardResolve) return Promise.resolve(false);
+  showModal('discard-modal');
+  setTimeout(() => byId('cancel-discard-btn').focus(), 80);
+  return new Promise((resolve) => {
+    pendingDiscardResolve = resolve;
+  });
+}
+
+function closeDiscardModal(confirmed = false) {
+  if (pendingDiscardResolve) {
+    pendingDiscardResolve(confirmed);
+    pendingDiscardResolve = null;
+  }
+  hideModal('discard-modal', { restoreFocus: false });
+}
+
+function reactivateEditModal() {
+  if (byId('edit-modal').getAttribute('aria-hidden') !== 'false') return;
+  activeModalId = 'edit-modal';
+  byId('close-modal').focus();
 }
 
 function updateFilterSortFeedback() {
@@ -1147,6 +1202,8 @@ function wireEvents() {
   byId('focus-task-card').onclick = jumpToFocusTask;
   byId('cancel-delete-btn').onclick = () => closeDeleteModal(false);
   byId('confirm-delete-btn').onclick = () => closeDeleteModal(true);
+  byId('cancel-discard-btn').onclick = () => closeDiscardModal(false);
+  byId('confirm-discard-btn').onclick = () => closeDiscardModal(true);
   byId('logout-btn').onclick = async () => {
     await fetchWithAuth(`${API_BASE}/logout`, { method: 'POST' }).catch(() => {});
     clearAuth();
@@ -1211,9 +1268,10 @@ function wireEvents() {
   window.addEventListener('keydown', (event) => {
     trapModalFocus(event);
     if (event.key === 'Escape') {
-      if (byId('edit-modal').style.display === 'flex') closeEditModal();
-      if (byId('auth-modal').style.display === 'flex') closeAuthModal();
-      if (byId('delete-modal').style.display === 'flex') closeDeleteModal(false);
+      if (activeModalId === 'discard-modal') closeDiscardModal(false);
+      else if (activeModalId === 'delete-modal') closeDeleteModal(false);
+      else if (activeModalId === 'edit-modal') closeEditModal();
+      else if (activeModalId === 'auth-modal') closeAuthModal();
       return;
     }
     if (activeModalId || !authToken || isTypingTarget(document.activeElement)) return;
@@ -1231,6 +1289,7 @@ function wireEvents() {
     if (event.target === byId('edit-modal') || event.target.closest('#edit-modal .modal-overlay')) closeEditModal();
     if (event.target === byId('auth-modal') || event.target.closest('#auth-modal .modal-overlay')) closeAuthModal();
     if (event.target === byId('delete-modal') || event.target.closest('#delete-modal .modal-overlay')) closeDeleteModal(false);
+    if (event.target === byId('discard-modal') || event.target.closest('#discard-modal .modal-overlay')) closeDiscardModal(false);
   });
 }
 
