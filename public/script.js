@@ -1062,6 +1062,8 @@ function updateFilterSortFeedback() {
     chip.appendChild(remove);
     chip.onclick = () => {
       part.clear();
+      syncControlState();
+      setSearchClearVisibility();
       fetchAndRenderTasks();
     };
     feedback.appendChild(chip);
