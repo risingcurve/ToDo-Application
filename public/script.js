@@ -712,6 +712,7 @@ function showAuthModal(isSignup = false) {
   byId('auth-submit-btn').textContent = isSignup ? 'Create account' : 'Log in';
   byId('auth-toggle-link').textContent = isSignup ? 'Already have an account? Log in' : "Don't have an account? Sign up";
   byId('auth-name-field').hidden = !isSignup;
+  byId('auth-password').setAttribute('autocomplete', isSignup ? 'new-password' : 'current-password');
   byId('auth-name').value = '';
   byId('auth-email').value = '';
   byId('auth-password').value = '';

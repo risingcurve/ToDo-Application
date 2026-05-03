@@ -92,6 +92,7 @@ test('client script keeps modal keyboard behavior and safe CSV export', () => {
   assert.match(script, /function getAuthFormValidation/);
   assert.match(script, /function updateAuthFormState/);
   assert.match(script, /function handleAuthInput/);
+  assert.match(script, /new-password/);
   assert.match(script, /function syncPriorityPicker/);
   assert.match(script, /function syncDatePresets/);
   assert.match(script, /function getDateOffsetInputValue/);
