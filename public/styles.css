@@ -1503,6 +1503,22 @@ body[data-view="list"] .task-actions {
     grid-template-columns: 1fr;
   }
 
+  .status-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    overflow: visible;
+  }
+
+  .status-tab {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .status-tab:first-child {
+    grid-column: 1 / -1;
+  }
+
   .task-controls select,
   .view-toggle,
   .ghost-btn.compact:not(.search-clear-btn) {
