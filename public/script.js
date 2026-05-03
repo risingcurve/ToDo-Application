@@ -17,6 +17,7 @@ let searchDebounceTimer = null;
 let activeModalId = null;
 let lastFocusedElement = null;
 let isSignupMode = false;
+let isAuthSubmitting = false;
 let pendingDeleteResolve = null;
 let pendingDiscardResolve = null;
 let currentFocusTaskId = null;
@@ -699,6 +700,7 @@ function syncPriorityPicker() {
 }
 
 function showAuthModal(isSignup = false) {
+  isSignupMode = isSignup;
   byId('auth-modal-title').textContent = isSignup ? 'Create account' : 'Welcome back';
   byId('auth-submit-btn').textContent = isSignup ? 'Create account' : 'Log in';
   byId('auth-toggle-link').textContent = isSignup ? 'Already have an account? Log in' : "Don't have an account? Sign up";
@@ -707,8 +709,8 @@ function showAuthModal(isSignup = false) {
   byId('auth-email').value = '';
   byId('auth-password').value = '';
   setAuthMessage('');
+  updateAuthFormState();
   showModal('auth-modal');
-  isSignupMode = isSignup;
   setTimeout(() => byId(isSignup ? 'auth-name' : 'auth-email').focus(), 100);
 }
 
@@ -725,11 +727,36 @@ function setAuthMessage(message, type = 'error') {
 }
 
 function setAuthSubmitting(isSubmitting) {
+  isAuthSubmitting = isSubmitting;
+  updateAuthFormState();
+}
+
+function getAuthFormValidation() {
+  const name = byId('auth-name').value.trim();
+  const email = byId('auth-email').value.trim();
+  const password = byId('auth-password').value;
+  if (isSignupMode && !name) return { ok: false, message: 'Name is required.' };
+  if (!email) return { ok: false, message: 'Email is required.' };
+  if (!password) return { ok: false, message: 'Password is required.' };
+  if (password.length < 8) return { ok: false, message: 'Password must be at least 8 characters.' };
+  return { ok: true, message: '' };
+}
+
+function updateAuthFormState() {
   const submitButton = byId('auth-submit-btn');
   const demoButton = byId('demo-login-btn');
-  submitButton.disabled = isSubmitting;
-  demoButton.disabled = isSubmitting;
-  submitButton.textContent = isSubmitting ? 'Working...' : isSignupMode ? 'Create account' : 'Log in';
+  const validation = getAuthFormValidation();
+  submitButton.disabled = isAuthSubmitting || !validation.ok;
+  demoButton.disabled = isAuthSubmitting;
+  submitButton.textContent = isAuthSubmitting ? 'Working...' : isSignupMode ? 'Create account' : 'Log in';
+}
+
+function handleAuthInput() {
+  const messageEl = byId('auth-error');
+  if (messageEl.textContent && !messageEl.classList.contains('success')) {
+    setAuthMessage('');
+  }
+  updateAuthFormState();
 }
 
 function setAuth(token, name, email) {
@@ -830,15 +857,10 @@ async function submitAuthForm(event) {
   const name = isSignup ? byId('auth-name').value.trim() : undefined;
   const email = byId('auth-email').value.trim();
   const password = byId('auth-password').value;
+  const validation = getAuthFormValidation();
 
-  if (isSignup && (!name || !email || !password)) {
-    return setAuthMessage('Name, email, and password required.');
-  }
-  if (isSignup && password.length < 8) {
-    return setAuthMessage('Password must be at least 8 characters.');
-  }
-  if (!isSignup && (!email || !password)) {
-    return setAuthMessage('Email and password required.');
+  if (!validation.ok) {
+    return setAuthMessage(validation.message);
   }
 
   setAuthMessage('');
@@ -1232,6 +1254,9 @@ function wireEvents() {
     };
   });
   byId('auth-form').onsubmit = submitAuthForm;
+  byId('auth-name').oninput = handleAuthInput;
+  byId('auth-email').oninput = handleAuthInput;
+  byId('auth-password').oninput = handleAuthInput;
   byId('demo-login-btn').onclick = loginDemoWorkspace;
   byId('auth-toggle-link').onclick = () => showAuthModal(!isSignupMode);
   byId('focus-task-card').onclick = jumpToFocusTask;
