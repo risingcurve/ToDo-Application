@@ -79,6 +79,8 @@ test('client script keeps modal keyboard behavior and safe CSV export', () => {
   assert.match(script, /function restoreDeletedTask/);
   assert.match(script, /function scrollToTask/);
   assert.match(script, /function jumpToFocusTask/);
+  assert.match(script, /card\.tabIndex = -1/);
+  assert.match(script, /card\.focus\(\{ preventScroll: true \}\)/);
   assert.match(script, /function hasActiveFilters/);
   assert.match(script, /function updateToolbarAvailability/);
   assert.match(script, /function clearFilterSortFeedback/);
@@ -138,6 +140,7 @@ test('styles include presentation states for the prototype workflow', () => {
     '.empty-state',
     '.search-clear-btn',
     '.output.is-pending',
+    '.output:focus-visible',
     '.output.spotlight',
     '.output.completed',
     '.chip-remove',

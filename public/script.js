@@ -227,9 +227,15 @@ function renderTasks(data = []) {
   currentTasks.forEach((task) => {
     const card = document.createElement('article');
     const isOverdue = task.dueDate && !task.completed && getDueDateTime(task.dueDate) < Date.now();
+    const priorityValue = task.priority || 'medium';
     card.className = `output ${task.completed ? 'completed' : ''} ${isOverdue ? 'overdue' : ''}`.trim();
-    card.dataset.priority = task.priority || 'medium';
+    card.dataset.priority = priorityValue;
     card.dataset.taskId = task.id;
+    card.tabIndex = -1;
+    card.setAttribute(
+      'aria-label',
+      `${task.title}. ${capitalize(priorityValue)} priority. ${getDueDateLabel(task.dueDate, isOverdue)}. ${task.completed ? 'Completed' : isOverdue ? 'Overdue' : 'Active'} task.`
+    );
 
     const badge = document.createElement('span');
     badge.className = `status-badge ${task.completed ? 'completed' : 'active'}`;
@@ -248,7 +254,6 @@ function renderTasks(data = []) {
     desc.textContent = task.description;
 
     const priority = document.createElement('div');
-    const priorityValue = task.priority || 'medium';
     priority.className = `task-priority priority-${priorityValue}`;
     priority.textContent = `${capitalize(priorityValue)} priority`;
 
@@ -963,6 +968,7 @@ function scrollToTask(id) {
   const card = document.querySelector(`[data-task-id="${id}"]`);
   if (!card) return false;
   card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  card.focus({ preventScroll: true });
   card.classList.add('spotlight');
   window.setTimeout(() => card.classList.remove('spotlight'), 1500);
   return true;
