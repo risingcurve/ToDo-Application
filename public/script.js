@@ -1040,6 +1040,9 @@ function updateFilterSortFeedback() {
     feedback = document.createElement('div');
     feedback.id = 'filter-sort-feedback';
     feedback.className = 'filter-sort-feedback';
+    feedback.setAttribute('role', 'status');
+    feedback.setAttribute('aria-live', 'polite');
+    feedback.setAttribute('aria-label', 'Active filters');
     document.querySelector('.task-controls').after(feedback);
   }
 

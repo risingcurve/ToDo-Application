@@ -103,6 +103,7 @@ test('client script keeps modal keyboard behavior and safe CSV export', () => {
   assert.match(script, /dataset\.taskId/);
   assert.match(script, /dataset\.priorityFilter/);
   assert.match(script, /chip-remove/);
+  assert.match(script, /aria-label', 'Active filters'/);
   assert.match(script, /part\.clear\(\);\s+syncControlState\(\);\s+setSearchClearVisibility\(\);/);
   assert.match(script, /if \(!authToken\) return;/);
   assert.match(script, /sessionStorage\.getItem/);
