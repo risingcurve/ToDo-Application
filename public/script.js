@@ -104,7 +104,8 @@ function showToast(message, action = null) {
   }
   toast.classList.add('visible');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove('visible'), 2800);
+  const toastDuration = action?.duration ?? (action ? 6500 : 2800);
+  toastTimer = setTimeout(() => toast.classList.remove('visible'), toastDuration);
 }
 
 function setLoading(loading) {
