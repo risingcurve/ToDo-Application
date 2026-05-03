@@ -54,6 +54,7 @@ test('main page is self-contained and exposes demo-ready controls', () => {
   assert.match(html, /role="dialog"/);
   assert.match(html, /aria-modal="true"/);
   assert.match(html, /aria-busy="false"/);
+  assert.match(html, /class="toggle-switch" for="edit-completed"/);
   assert.match(html, /tabindex="-1"/);
 });
 
