@@ -482,15 +482,22 @@ function renderWorkloadSummary(stats = {}) {
   const mediumWidth = priorityTotal ? (medium / priorityTotal) * 100 : 0;
   const lowWidth = priorityTotal ? (low / priorityTotal) * 100 : 0;
 
-  byId('priority-high-bar').style.width = `${highWidth}%`;
-  byId('priority-medium-bar').style.width = `${mediumWidth}%`;
-  byId('priority-low-bar').style.width = `${lowWidth}%`;
+  updatePrioritySegment('priority-high-bar', 'high', high, highWidth);
+  updatePrioritySegment('priority-medium-bar', 'medium', medium, mediumWidth);
+  updatePrioritySegment('priority-low-bar', 'low', low, lowWidth);
   byId('priority-summary-text').textContent = priorityTotal
     ? `${high} high / ${medium} medium / ${low} low`
     : 'No tasks yet.';
 
   byId('visible-count').textContent = formatCount(currentTasks.length, 'task');
   byId('view-context').textContent = getViewContext();
+}
+
+function updatePrioritySegment(id, priority, count, width) {
+  const button = byId(id);
+  button.style.width = `${width}%`;
+  button.title = `${count} ${priority} priority ${count === 1 ? 'task' : 'tasks'}`;
+  button.setAttribute('aria-label', `Filter ${priority} priority tasks (${count})`);
 }
 
 function formatCount(value, singular, plural = `${singular}s`) {
