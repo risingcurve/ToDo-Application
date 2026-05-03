@@ -83,6 +83,7 @@ test('client script keeps modal keyboard behavior and safe CSV export', () => {
   assert.match(script, /function updateTaskFormState/);
   assert.match(script, /function updateTaskFormCounters/);
   assert.match(script, /function syncPriorityPicker/);
+  assert.match(script, /function syncDatePresets/);
   assert.match(script, /function getDateOffsetInputValue/);
   assert.match(script, /function setDueDatePreset/);
   assert.match(script, /function isTypingTarget/);
@@ -115,6 +116,7 @@ test('styles include presentation states for the prototype workflow', () => {
     '.priority-option',
     '.date-presets',
     '.date-preset',
+    '.date-preset.active',
     '.field-heading',
     '.field-count',
     '.auth-brand',

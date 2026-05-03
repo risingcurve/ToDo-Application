@@ -1180,6 +1180,12 @@ body[data-view="list"] .task-actions {
   color: var(--accent-strong);
 }
 
+.date-preset.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
 .priority-picker {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

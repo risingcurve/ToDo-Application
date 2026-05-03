@@ -388,6 +388,25 @@ function setDueDatePreset(offsetDays = null) {
   byId('edit-due-date').value = Number.isInteger(offsetDays)
     ? getDateOffsetInputValue(offsetDays)
     : '';
+  syncDatePresets();
+}
+
+function getSelectedDueDatePreset() {
+  const value = byId('edit-due-date').value;
+  if (!value) return 'clear';
+  return [0, 1, 7].find((offset) => value === getDateOffsetInputValue(offset)) ?? null;
+}
+
+function syncDatePresets() {
+  const selectedPreset = getSelectedDueDatePreset();
+  document.querySelectorAll('.date-preset').forEach((button) => {
+    const preset = button.dataset.dateClear === 'true'
+      ? 'clear'
+      : Number(button.dataset.dateOffset);
+    const isActive = preset === selectedPreset;
+    button.classList.toggle('active', isActive);
+    button.setAttribute('aria-pressed', String(isActive));
+  });
 }
 
 function renderStats(stats = {}) {
@@ -491,6 +510,7 @@ function openCreateModal() {
   byId('edit-priority').value = 'medium';
   byId('completed-checkbox-field').hidden = true;
   syncPriorityPicker();
+  syncDatePresets();
   updateTaskFormCounters();
   setFormError('');
   updateTaskFormState();
@@ -511,6 +531,7 @@ function openEditModal(task) {
   byId('edit-priority').value = task.priority || 'medium';
   byId('completed-checkbox-field').hidden = false;
   syncPriorityPicker();
+  syncDatePresets();
   updateTaskFormCounters();
   setFormError('');
   updateTaskFormState();
@@ -1184,6 +1205,7 @@ function wireEvents() {
   byId('task-form').onsubmit = submitTaskForm;
   byId('edit-title').oninput = updateTaskFormCounters;
   byId('edit-desc').oninput = updateTaskFormCounters;
+  byId('edit-due-date').oninput = syncDatePresets;
   document.querySelectorAll('.priority-option').forEach((button) => {
     button.onclick = () => {
       byId('edit-priority').value = button.dataset.priority;
