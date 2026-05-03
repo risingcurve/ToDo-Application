@@ -1182,6 +1182,7 @@ function exportCurrentTasks() {
   anchor.click();
   document.body.removeChild(anchor);
   URL.revokeObjectURL(url);
+  showToast(`${formatCount(currentTasks.length, 'task')} exported.`);
 }
 
 function csvCell(value) {

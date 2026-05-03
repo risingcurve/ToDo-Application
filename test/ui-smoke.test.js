@@ -111,6 +111,7 @@ test('client script keeps modal keyboard behavior and safe CSV export', () => {
   assert.doesNotMatch(script, /localStorage\.(getItem|setItem)/);
   assert.doesNotMatch(script, /\bconfirm\(/);
   assert.match(script, /function csvCell/);
+  assert.match(script, /exported\./);
   assert.ok(script.includes('/^[=+\\-@]/'));
 });
 
