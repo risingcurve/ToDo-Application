@@ -90,7 +90,7 @@
     </section>
     <section class="task-controls" aria-label="Task controls" hidden>
       <div class="search-shell">
-        <input type="text" id="search-input" placeholder="Search tasks..." aria-label="Search tasks" />
+        <input type="text" id="search-input" placeholder="Search tasks..." aria-label="Search tasks" maxlength="120" />
       </div>
       <div class="status-tabs" role="group" aria-label="Filter tasks by status">
         <button type="button" class="status-tab active" data-filter="all" aria-pressed="true"><span>All</span><strong id="tab-count-all">0</strong></button>
@@ -229,11 +229,11 @@
           <label for="auth-name">Name</label>
         </div>
         <div class="input-field">
-          <input type="email" id="auth-email" placeholder=" " required autocomplete="email" />
+          <input type="email" id="auth-email" placeholder=" " required maxlength="254" autocomplete="email" />
           <label for="auth-email">Email</label>
         </div>
         <div class="input-field">
-          <input type="password" id="auth-password" placeholder=" " required minlength="8" autocomplete="current-password" />
+          <input type="password" id="auth-password" placeholder=" " required minlength="8" maxlength="512" autocomplete="current-password" />
           <label for="auth-password">Password</label>
         </div>
         <div class="action-btn">

@@ -55,6 +55,9 @@ test('main page is self-contained and exposes demo-ready controls', () => {
   assert.match(html, /aria-modal="true"/);
   assert.match(html, /aria-busy="false"/);
   assert.match(html, /class="toggle-switch" for="edit-completed"/);
+  assert.match(html, /id="search-input"[^>]+maxlength="120"/);
+  assert.match(html, /id="auth-email"[^>]+maxlength="254"/);
+  assert.match(html, /id="auth-password"[^>]+maxlength="512"/);
   assert.match(html, /tabindex="-1"/);
 });
 
@@ -73,7 +76,9 @@ test('client script keeps modal keyboard behavior and safe CSV export', () => {
   assert.match(script, /function setTaskBoardBusy/);
   assert.match(script, /function renderWorkloadSummary/);
   assert.match(script, /function updatePrioritySegment/);
-  assert.match(script, /action \? 6500 : 2800/);
+  assert.match(script, /function normalizeToastMessage/);
+  assert.match(script, /function normalizeToastAction/);
+  assert.match(script, /TOAST_MAX_DURATION/);
   assert.match(script, /function getViewContext/);
   assert.match(script, /function formatFilterLabel/);
   assert.match(script, /function setTaskActionPending/);
@@ -93,6 +98,21 @@ test('client script keeps modal keyboard behavior and safe CSV export', () => {
   assert.match(script, /function getAuthFormValidation/);
   assert.match(script, /function updateAuthFormState/);
   assert.match(script, /function handleAuthInput/);
+  assert.match(script, /let isDemoSubmitting = false/);
+  assert.match(script, /function setDemoSubmitting/);
+  assert.match(script, /demoButton\.disabled = isAuthSubmitting \|\| isDemoSubmitting/);
+  assert.match(script, /const canCloseAuthModal = options\.closeWithoutToken === true \|\| Boolean\(authToken\)/);
+  assert.doesNotMatch(script, /const authToken\s*=\s*authTokenForClose/);
+  assert.match(script, /function parseJsonResponse\(resp, options = \{\}\)/);
+  assert.match(script, /const clearOnUnauthorized = options\.clearOnUnauthorized !== false/);
+  assert.match(script, /function throwResponseError/);
+  assert.match(script, /function handleUnauthorizedResponse/);
+  assert.match(script, /fetchController\.abort\(\)/);
+  assert.match(script, /setTaskBoardBusy\(false\)/);
+  assert.match(script, /err\.status === 401\) return/);
+  assert.match(script, /Please log in again before saving this task\./);
+  assert.match(script, /err\.status === 401/);
+  assert.match(script, /parseJsonResponse\(response, \{ clearOnUnauthorized: false \}\)/);
   assert.match(script, /new-password/);
   assert.match(script, /function syncPriorityPicker/);
   assert.match(script, /function syncDatePresets/);
@@ -106,13 +126,17 @@ test('client script keeps modal keyboard behavior and safe CSV export', () => {
   assert.match(script, /chip-remove/);
   assert.match(script, /aria-label', 'Active filters'/);
   assert.match(script, /part\.clear\(\);\s+syncControlState\(\);\s+setSearchClearVisibility\(\);/);
-  assert.match(script, /if \(!authToken\) return;/);
   assert.match(script, /sessionStorage\.getItem/);
   assert.doesNotMatch(script, /localStorage\.(getItem|setItem)/);
+  assert.match(script, /fetch\(\`\$\{API_BASE\}\/\$\{isSignup \? 'signup' : 'login'\}`,\s*{[\s\S]*credentials:\s*'omit'/);
+  assert.match(script, /fetch\(\`\$\{API_BASE\}\/demo-login`\,\s*{[\s\S]*credentials:\s*'omit'/);
+  assert.match(script, /headers\.Authorization = `Bearer/);
+  assert.match(script, /credentials: 'omit'/);
   assert.doesNotMatch(script, /\bconfirm\(/);
   assert.match(script, /function csvCell/);
   assert.match(script, /exported\./);
   assert.ok(script.includes('/^[=+\\-@]/'));
+  assert.ok(script.includes('/^\\s/.test(text)'));
 });
 
 test('styles include presentation states for the prototype workflow', () => {

@@ -1,8 +1,15 @@
 node_modules
 nodebb/
 data/
+backups/
 .env
+.env.*
+!.env.example
 *.local
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
 users.json
 sessions.json
 tasks.json

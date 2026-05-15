@@ -1,4 +1,23 @@
 const API_BASE = window.location.origin;
+const TASK_TITLE_MAX_LENGTH = 120;
+const TASK_DESCRIPTION_MAX_LENGTH = 1200;
+const TASK_PRIORITIES = ['low', 'medium', 'high'];
+const TASK_FILTERS = ['all', 'active', 'completed', 'overdue', 'dueSoon'];
+const TASK_SORTS = ['createdAt', 'updatedAt', 'title', 'dueDate', 'priority'];
+const SEARCH_MAX_LENGTH = 120;
+const AUTH_NAME_MAX_LENGTH = 80;
+const AUTH_EMAIL_MAX_LENGTH = 254;
+const AUTH_PASSWORD_MIN_LENGTH = 8;
+const AUTH_PASSWORD_MAX_LENGTH = 512;
+const RESPONSE_ERROR_MAX_LENGTH = 200;
+const TOAST_MESSAGE_MAX_LENGTH = 200;
+const TOAST_ACTION_LABEL_MAX_LENGTH = 40;
+const TOAST_MIN_DURATION = 1000;
+const TOAST_MAX_DURATION = 10000;
+const EMAIL_VALIDATION_REGEX = /^[^\s@\u0000-\u001F\u007F]+@[^\s@\u0000-\u001F\u007F]+\.[^\s@\u0000-\u001F\u007F]+$/;
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_DATE_TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))$/;
+const SESSION_TOKEN_PATTERN = /^[a-f0-9]{64}$/i;
 
 let authToken = getStoredAuth('token');
 let currentName = getStoredAuth('name');
@@ -15,6 +34,7 @@ let toastTimer = null;
 let fetchController = null;
 let searchDebounceTimer = null;
 let activeModalId = null;
+const openModalStack = [];
 let lastFocusedElement = null;
 let isSignupMode = false;
 let isAuthSubmitting = false;
@@ -23,6 +43,7 @@ let pendingDiscardResolve = null;
 let currentFocusTaskId = null;
 let pendingScrollTaskId = null;
 let isTaskFormSubmitting = false;
+let isDemoSubmitting = false;
 let taskFormInitialSnapshot = '';
 
 const FOCUSABLE_SELECTOR = [
@@ -40,15 +61,155 @@ function byId(id) {
 
 function getStoredAuth(key) {
   try {
-    return sessionStorage.getItem(key);
+    const normalized = normalizeStoredAuthValue(key, sessionStorage.getItem(key));
+    if (normalized === null) removeStoredAuth(key);
+    return normalized;
   } catch (err) {
     return null;
   }
 }
 
+function normalizeStoredAuthValue(key, value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (key === 'token') return SESSION_TOKEN_PATTERN.test(trimmed) ? trimmed.toLowerCase() : null;
+  if (key === 'viewMode') return ['grid', 'list'].includes(trimmed) ? trimmed : null;
+  if (key === 'name') {
+    const name = normalizeClientText(trimmed);
+    return name && name.length <= AUTH_NAME_MAX_LENGTH ? name : null;
+  }
+  if (key === 'email') {
+    const email = trimmed.toLowerCase();
+    return email.length <= AUTH_EMAIL_MAX_LENGTH && EMAIL_VALIDATION_REGEX.test(email) ? email : null;
+  }
+  return trimmed;
+}
+
+function normalizeClientText(value) {
+  return String(value ?? '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .trim();
+}
+
+function normalizeSearchQuery(value) {
+  return normalizeClientText(value).slice(0, SEARCH_MAX_LENGTH);
+}
+
+function normalizeStatusFilter(value) {
+  const normalized = String(value ?? '').trim();
+  const lower = normalized.toLowerCase();
+  if (['duesoon', 'due-soon', 'due_soon', 'due soon'].includes(lower)) return 'dueSoon';
+  return TASK_FILTERS.find((filter) => filter.toLowerCase() === lower) || 'all';
+}
+
+function normalizePriorityFilter(value) {
+  const normalized = String(value ?? '').trim().toLowerCase();
+  return TASK_PRIORITIES.includes(normalized) ? normalized : 'all';
+}
+
+function normalizeTaskSort(value) {
+  const normalized = String(value ?? '').trim().toLowerCase();
+  return TASK_SORTS.find((sort) => sort.toLowerCase() === normalized) || 'createdAt';
+}
+
+function normalizePositiveId(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value > 0 ? value : null;
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+    const parsed = Number(value.trim());
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+  }
+  return null;
+}
+
+function normalizeClientDueDate(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return null;
+  if (DATE_ONLY_PATTERN.test(text)) return isValidDateOnlyValue(text) ? text : null;
+  const date = parseDateValue(text);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+function normalizeClientDateTime(value) {
+  const text = String(value ?? '').trim();
+  if (!ISO_DATE_TIME_PATTERN.test(text) || !isValidDateOnlyValue(text.slice(0, 10))) return '';
+  const date = new Date(text);
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString();
+}
+
+function normalizeClientTask(task) {
+  const source = task && typeof task === 'object' ? task : {};
+  const priority = normalizeTaskPriority(source.priority) || 'medium';
+  return {
+    id: normalizePositiveId(source.id),
+    title: (normalizeClientText(source.title) || 'Untitled task').slice(0, TASK_TITLE_MAX_LENGTH),
+    description: normalizeClientText(source.description).slice(0, TASK_DESCRIPTION_MAX_LENGTH),
+    completed: source.completed === true,
+    priority,
+    dueDate: normalizeClientDueDate(source.dueDate),
+    createdAt: normalizeClientDateTime(source.createdAt),
+    updatedAt: normalizeClientDateTime(source.updatedAt)
+  };
+}
+
+function normalizeStatCount(value) {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0 ? value : 0;
+  }
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+    const parsed = Number(value.trim());
+    return Number.isSafeInteger(parsed) ? parsed : 0;
+  }
+  return 0;
+}
+
+function normalizeBoundedStatCount(value, max) {
+  return Math.min(normalizeStatCount(value), Math.max(0, max));
+}
+
+function normalizePriorityStats(byPrioritySource, total) {
+  const high = normalizeBoundedStatCount(byPrioritySource.high, total);
+  const medium = normalizeBoundedStatCount(byPrioritySource.medium, total - high);
+  const low = normalizeBoundedStatCount(byPrioritySource.low, total - high - medium);
+  return { low, medium, high };
+}
+
+function normalizeClientStats(stats = {}) {
+  const source = stats && typeof stats === 'object' ? stats : {};
+  const total = normalizeStatCount(source.total);
+  const completed = normalizeBoundedStatCount(source.completed, total);
+  const active = normalizeBoundedStatCount(source.active, total - completed);
+  const byPrioritySource = source.byPriority && typeof source.byPriority === 'object'
+    ? source.byPriority
+    : {};
+  const focusTask = normalizeClientTask(source.focusTask);
+  const normalizedFocusTask = active > 0 && focusTask.id !== null
+    ? {
+      id: focusTask.id,
+      title: focusTask.title,
+      priority: focusTask.priority,
+      dueDate: focusTask.dueDate
+    }
+    : null;
+  return {
+    total,
+    completed,
+    active,
+    overdue: normalizeBoundedStatCount(source.overdue, active),
+    dueSoon: normalizeBoundedStatCount(source.dueSoon, active),
+    byPriority: normalizePriorityStats(byPrioritySource, total),
+    focusTask: normalizedFocusTask
+  };
+}
+
 function setStoredAuth(key, value) {
   try {
-    sessionStorage.setItem(key, value);
+    const normalized = normalizeStoredAuthValue(key, value);
+    if (normalized === null) {
+      removeStoredAuth(key);
+      return;
+    }
+    sessionStorage.setItem(key, normalized);
     localStorage.removeItem(key);
   } catch (err) {
     // Authentication still works for the current page load if browser storage is blocked.
@@ -66,46 +227,117 @@ function removeStoredAuth(key) {
 
 function fetchWithAuth(url, options = {}) {
   const headers = { ...(options.headers || {}) };
-  if (authToken) headers.Authorization = authToken;
-  return fetch(url, { ...options, headers, mode: 'cors' });
+  if (typeof authToken === 'string') {
+    const trimmed = authToken.trim();
+    if (trimmed) headers.Authorization = `Bearer ${trimmed}`;
+  }
+  return fetch(url, { ...options, headers, mode: 'cors', credentials: 'omit' });
 }
 
-async function parseJsonResponse(resp) {
-  const data = await resp.json().catch(() => ({}));
-  if (resp.status === 401) {
-    clearAuth();
-    showAuthModal(false);
-    throw new Error('Please log in again.');
+async function parseJsonResponse(resp, options = {}) {
+  const clearOnUnauthorized = options.clearOnUnauthorized !== false;
+  const data = await readResponseJson(resp);
+  if (resp.status === 401 && clearOnUnauthorized) {
+    handleUnauthorizedResponse();
+    throwResponseError('Please log in again.', resp.status, data);
   }
   if (!resp.ok) {
-    throw new Error(data.error || `Request failed with status ${resp.status}.`);
+    throwResponseError(
+      normalizeResponseErrorMessage(data.error, `Request failed with status ${resp.status}.`),
+      resp.status,
+      data
+    );
   }
   return data;
+}
+
+async function readResponseJson(resp) {
+  try {
+    return await resp.json();
+  } catch (err) {
+    if (resp.ok && resp.status !== 204) {
+      throwResponseError('Invalid server response.', resp.status);
+    }
+    return {};
+  }
+}
+
+function normalizeResponseErrorMessage(value, fallback = 'Request failed.') {
+  if (typeof value !== 'string') return fallback;
+  const normalized = normalizeClientText(value)
+    .replace(/\s+/g, ' ')
+    .slice(0, RESPONSE_ERROR_MAX_LENGTH);
+  return normalized || fallback;
+}
+
+function throwResponseError(message, status, data = {}) {
+  const error = new Error(normalizeResponseErrorMessage(message));
+  error.status = status;
+  error.data = data;
+  throw error;
+}
+
+function handleUnauthorizedResponse() {
+  clearAuth();
+  showAuthModal(false);
 }
 
 function showToast(message, action = null) {
   const toast = byId('toast');
   if (!toast) return;
+  const normalizedAction = normalizeToastAction(action);
   toast.innerHTML = '';
   const text = document.createElement('span');
-  text.textContent = message;
+  text.textContent = normalizeToastMessage(message);
   toast.appendChild(text);
-  if (action) {
+  if (normalizedAction) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'toast-action';
-    button.textContent = action.label;
+    button.textContent = normalizedAction.label;
     button.onclick = async () => {
       clearTimeout(toastTimer);
       toast.classList.remove('visible');
-      await action.run();
+      await normalizedAction.run();
     };
     toast.appendChild(button);
   }
   toast.classList.add('visible');
   clearTimeout(toastTimer);
-  const toastDuration = action?.duration ?? (action ? 6500 : 2800);
+  const toastDuration = normalizedAction?.duration ?? 2800;
   toastTimer = setTimeout(() => toast.classList.remove('visible'), toastDuration);
+}
+
+function normalizeToastMessage(value) {
+  return normalizeUiMessage(value, 'Something went wrong.');
+}
+
+function normalizeUiMessage(value, fallback = '') {
+  const normalized = normalizeClientText(getToastTextSource(value))
+    .replace(/\s+/g, ' ')
+    .slice(0, TOAST_MESSAGE_MAX_LENGTH);
+  if (normalized) return normalized;
+  return value === '' || value === null || value === undefined ? '' : fallback;
+}
+
+function normalizeToastAction(action) {
+  if (!action || typeof action.run !== 'function') return null;
+  const label = normalizeClientText(getToastTextSource(action.label))
+    .replace(/\s+/g, ' ')
+    .slice(0, TOAST_ACTION_LABEL_MAX_LENGTH) || 'Undo';
+  const requestedDuration = Number(action.duration);
+  const duration = Number.isFinite(requestedDuration)
+    ? Math.min(TOAST_MAX_DURATION, Math.max(TOAST_MIN_DURATION, requestedDuration))
+    : 6500;
+  return { label, run: action.run, duration };
+}
+
+function getToastTextSource(value) {
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  if (value && typeof value.message === 'string') return value.message;
+  return '';
 }
 
 function setLoading(loading) {
@@ -114,18 +346,27 @@ function setLoading(loading) {
   if (loading) {
     outputContainer.innerHTML = '';
     for (let i = 0; i < 3; i += 1) {
-      const skeleton = document.createElement('article');
-      skeleton.className = 'output skeleton-card';
-      skeleton.setAttribute('aria-hidden', 'true');
-      skeleton.innerHTML = [
-        '<div class="skeleton-line title"></div>',
-        '<div class="skeleton-line"></div>',
-        '<div class="skeleton-line short"></div>',
-        '<div class="skeleton-actions"><span></span><span></span><span></span></div>'
-      ].join('');
-      outputContainer.appendChild(skeleton);
+      outputContainer.appendChild(createSkeletonCard());
     }
   }
+}
+
+function createSkeletonCard() {
+  const skeleton = document.createElement('article');
+  skeleton.className = 'output skeleton-card';
+  skeleton.setAttribute('aria-hidden', 'true');
+  ['title', '', 'short'].forEach((modifier) => {
+    const line = document.createElement('div');
+    line.className = `skeleton-line${modifier ? ` ${modifier}` : ''}`;
+    skeleton.appendChild(line);
+  });
+  const actions = document.createElement('div');
+  actions.className = 'skeleton-actions';
+  for (let i = 0; i < 3; i += 1) {
+    actions.appendChild(document.createElement('span'));
+  }
+  skeleton.appendChild(actions);
+  return skeleton;
 }
 
 function setTaskBoardBusy(isBusy) {
@@ -150,10 +391,14 @@ function setTaskShellVisibility(isVisible) {
 
 function buildTasksUrl() {
   const params = new URLSearchParams();
-  if (currentFilter !== 'all') params.set('filter', currentFilter);
-  if (currentPriorityFilter !== 'all') params.set('priority', currentPriorityFilter);
-  if (currentSearch.trim()) params.set('search', currentSearch.trim());
-  params.set('sort', currentSort);
+  const search = normalizeSearchQuery(currentSearch);
+  const filter = normalizeStatusFilter(currentFilter);
+  const priorityFilter = normalizePriorityFilter(currentPriorityFilter);
+  const sort = normalizeTaskSort(currentSort);
+  if (filter !== 'all') params.set('filter', filter);
+  if (priorityFilter !== 'all') params.set('priority', priorityFilter);
+  if (search) params.set('search', search);
+  params.set('sort', sort);
   return `${API_BASE}/tasks?${params.toString()}`;
 }
 
@@ -179,6 +424,7 @@ async function fetchAndRenderTasks({ showLoading = true } = {}) {
     renderStats(stats);
   } catch (err) {
     if (err.name === 'AbortError') return;
+    if (err.status === 401) return;
     renderErrorState(err.message || 'Unable to load tasks.');
     showToast(err.message || 'Unable to load tasks.');
   } finally {
@@ -197,7 +443,7 @@ function renderErrorState(message) {
   const title = document.createElement('strong');
   title.textContent = 'Unable to load tasks';
   const detail = document.createElement('span');
-  detail.textContent = message;
+  detail.textContent = normalizeUiMessage(message, 'Unable to load tasks.');
   const retry = document.createElement('button');
   retry.type = 'button';
   retry.className = 'primary-btn compact';
@@ -213,7 +459,9 @@ function scheduleFetchAndRenderTasks(delay = 250) {
 }
 
 function renderTasks(data = []) {
-  currentTasks = Array.isArray(data) ? data : [];
+  currentTasks = Array.isArray(data)
+    ? data.map(normalizeClientTask).filter((task) => task.id !== null)
+    : [];
   const outputContainer = document.querySelector('.outputData');
   outputContainer.innerHTML = '';
   updateFilterSortFeedback();
@@ -297,7 +545,9 @@ function renderTasks(data = []) {
 }
 
 function renderEmptyState(container) {
-  const hasFilters = currentSearch.trim() || currentFilter !== 'all' || currentPriorityFilter !== 'all';
+  const hasFilters = normalizeSearchQuery(currentSearch) ||
+    normalizeStatusFilter(currentFilter) !== 'all' ||
+    normalizePriorityFilter(currentPriorityFilter) !== 'all';
   const empty = document.createElement('div');
   empty.className = 'empty-state';
   const title = document.createElement('strong');
@@ -343,11 +593,25 @@ function formatDateTime(value) {
 }
 
 function parseDateValue(value, endOfDay = false) {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) {
-    const [year, month, day] = String(value).split('-').map(Number);
+  const text = String(value ?? '').trim();
+  if (!text) return new Date(Number.NaN);
+  if (DATE_ONLY_PATTERN.test(text)) {
+    if (!isValidDateOnlyValue(text)) return new Date(Number.NaN);
+    const [year, month, day] = text.split('-').map(Number);
     return new Date(year, month - 1, day, endOfDay ? 23 : 12, endOfDay ? 59 : 0, endOfDay ? 59 : 0, endOfDay ? 999 : 0);
   }
-  return new Date(value);
+  if (!ISO_DATE_TIME_PATTERN.test(text)) return new Date(Number.NaN);
+  if (!isValidDateOnlyValue(text.slice(0, 10))) return new Date(Number.NaN);
+  const parsed = new Date(text);
+  return Number.isNaN(parsed.getTime()) ? new Date(Number.NaN) : parsed;
+}
+
+function isValidDateOnlyValue(value) {
+  const [year, month, day] = value.split('-').map(Number);
+  const parsed = new Date(year, month - 1, day);
+  return parsed.getFullYear() === year &&
+    parsed.getMonth() === month - 1 &&
+    parsed.getDate() === day;
 }
 
 function getDueDateTime(value) {
@@ -379,8 +643,9 @@ function isDueSoon(value) {
 
 function getDateInputValue(value) {
   if (!value) return '';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return value;
-  const date = new Date(value);
+  const text = String(value).trim();
+  if (DATE_ONLY_PATTERN.test(text)) return isValidDateOnlyValue(text) ? text : '';
+  const date = parseDateValue(text);
   if (Number.isNaN(date.getTime())) return '';
   return date.toISOString().slice(0, 10);
 }
@@ -417,25 +682,27 @@ function syncDatePresets() {
     button.classList.toggle('active', isActive);
     button.setAttribute('aria-pressed', String(isActive));
   });
+  updateTaskFormState({ showErrors: Boolean(byId('task-form-error').textContent) });
 }
 
 function renderStats(stats = {}) {
-  const total = stats.total ?? 0;
-  const completed = stats.completed ?? 0;
+  const normalizedStats = normalizeClientStats(stats);
+  const total = normalizedStats.total;
+  const completed = normalizedStats.completed;
   const progress = total ? Math.round((completed / total) * 100) : 0;
   byId('stat-total').textContent = total;
-  byId('stat-active').textContent = stats.active ?? 0;
+  byId('stat-active').textContent = normalizedStats.active;
   byId('stat-completed').textContent = completed;
-  byId('stat-overdue').textContent = stats.overdue ?? 0;
-  byId('stat-due-soon').textContent = stats.dueSoon ?? 0;
+  byId('stat-overdue').textContent = normalizedStats.overdue;
+  byId('stat-due-soon').textContent = normalizedStats.dueSoon;
   byId('stat-progress-label').textContent = `${progress}%`;
   byId('stat-progress-bar').style.width = `${progress}%`;
   byId('tab-count-all').textContent = total;
-  byId('tab-count-active').textContent = stats.active ?? 0;
+  byId('tab-count-active').textContent = normalizedStats.active;
   byId('tab-count-completed').textContent = completed;
-  byId('tab-count-overdue').textContent = stats.overdue ?? 0;
-  byId('tab-count-due-soon').textContent = stats.dueSoon ?? 0;
-  renderWorkloadSummary(stats);
+  byId('tab-count-overdue').textContent = normalizedStats.overdue;
+  byId('tab-count-due-soon').textContent = normalizedStats.dueSoon;
+  renderWorkloadSummary(normalizedStats);
 }
 
 function clearStats() {
@@ -443,11 +710,12 @@ function clearStats() {
 }
 
 function renderWorkloadSummary(stats = {}) {
-  const total = stats.total ?? 0;
-  const active = stats.active ?? 0;
-  const overdue = stats.overdue ?? 0;
-  const dueSoon = stats.dueSoon ?? 0;
-  const focusTask = stats.focusTask;
+  const normalizedStats = normalizeClientStats(stats);
+  const total = normalizedStats.total;
+  const active = normalizedStats.active;
+  const overdue = normalizedStats.overdue;
+  const dueSoon = normalizedStats.dueSoon;
+  const focusTask = normalizedStats.focusTask;
   const focusCard = byId('focus-task-card');
 
   if (authToken) {
@@ -473,10 +741,10 @@ function renderWorkloadSummary(stats = {}) {
     focusCard.setAttribute('aria-label', 'No focus task available');
   }
 
-  const byPriority = stats.byPriority || {};
-  const high = byPriority.high ?? 0;
-  const medium = byPriority.medium ?? 0;
-  const low = byPriority.low ?? 0;
+  const byPriority = normalizedStats.byPriority;
+  const high = byPriority.high;
+  const medium = byPriority.medium;
+  const low = byPriority.low;
   const priorityTotal = high + medium + low;
   const highWidth = priorityTotal ? (high / priorityTotal) * 100 : 0;
   const mediumWidth = priorityTotal ? (medium / priorityTotal) * 100 : 0;
@@ -504,15 +772,24 @@ function formatCount(value, singular, plural = `${singular}s`) {
   return `${value} ${value === 1 ? singular : plural}`;
 }
 
+function getSortLabel(sort) {
+  const sortValue = normalizeTaskSort(sort);
+  const sortSelect = byId('sort-select');
+  const matchingOption = Array.from(sortSelect?.options || []).find((option) => option.value === sortValue);
+  return matchingOption?.text || sortSelect?.selectedOptions?.[0]?.text || 'newest first';
+}
+
 function getViewContext() {
   const parts = [];
-  if (currentFilter !== 'all') parts.push(`${formatFilterLabel(currentFilter)} status`);
-  if (currentPriorityFilter !== 'all') parts.push(`${capitalize(currentPriorityFilter)} priority`);
-  if (currentSearch.trim()) parts.push(`matching "${currentSearch.trim()}"`);
+  const search = normalizeSearchQuery(currentSearch);
+  const filter = normalizeStatusFilter(currentFilter);
+  const priorityFilter = normalizePriorityFilter(currentPriorityFilter);
+  const sort = normalizeTaskSort(currentSort);
+  if (filter !== 'all') parts.push(`${formatFilterLabel(filter)} status`);
+  if (priorityFilter !== 'all') parts.push(`${capitalize(priorityFilter)} priority`);
+  if (search) parts.push(`matching "${search}"`);
   if (!parts.length) parts.push('All tasks');
-  const sortSelect = byId('sort-select');
-  const sortLabel = sortSelect?.selectedOptions?.[0]?.text || 'newest first';
-  return `${parts.join(', ')}, ${sortLabel.toLowerCase()}.`;
+  return `${parts.join(', ')}, ${getSortLabel(sort).toLowerCase()}.`;
 }
 
 function openCreateModal() {
@@ -532,8 +809,7 @@ function openCreateModal() {
   setFormError('');
   updateTaskFormState();
   taskFormInitialSnapshot = getTaskFormSnapshot();
-  showModal('edit-modal');
-  setTimeout(() => byId('edit-title').focus(), 100);
+  showModal('edit-modal', { focusSelector: 'edit-title' });
 }
 
 function openEditModal(task) {
@@ -553,8 +829,7 @@ function openEditModal(task) {
   setFormError('');
   updateTaskFormState();
   taskFormInitialSnapshot = getTaskFormSnapshot();
-  showModal('edit-modal');
-  setTimeout(() => byId('edit-title').focus(), 100);
+  showModal('edit-modal', { focusSelector: 'edit-title' });
 }
 
 function closeEditModal(options = {}) {
@@ -577,23 +852,55 @@ function closeEditModal(options = {}) {
   setFormError('');
 }
 
-function showModal(id) {
+function focusInModal(modalId, options = {}) {
+  const modal = byId(modalId);
+  if (!modal) return;
+  const target = options.focusSelector ? byId(options.focusSelector) : null;
+  const focusTarget = target && isVisibleElement(target)
+    ? target
+    : getFocusableElements(modal)[0];
+
+  requestAnimationFrame(() => {
+    if (focusTarget && isVisibleElement(focusTarget)) {
+      focusTarget.focus();
+      return;
+    }
+    modal.querySelector('.modal-content')?.focus();
+  });
+}
+
+function showModal(id, options = {}) {
   const modal = byId(id);
   if (!document.querySelector('.modal[aria-hidden="false"]')) {
-    lastFocusedElement = document.activeElement;
+    const activeElement = document.activeElement;
+    lastFocusedElement = activeElement instanceof HTMLElement && isVisibleElement(activeElement)
+      ? activeElement
+      : null;
+  }
+  if (!openModalStack.includes(id)) {
+    openModalStack.push(id);
+  } else {
+    openModalStack.splice(openModalStack.lastIndexOf(id), 1);
+    openModalStack.push(id);
   }
   activeModalId = id;
   modal.setAttribute('aria-hidden', 'false');
   modal.style.display = 'flex';
   document.body.classList.add('modal-open');
+  focusInModal(id, options);
 }
 
 function hideModal(id, { restoreFocus = true } = {}) {
   const modal = byId(id);
+  if (!modal) return;
   modal.setAttribute('aria-hidden', 'true');
   modal.style.display = 'none';
-  if (activeModalId === id) activeModalId = null;
-  if (!document.querySelector('.modal[aria-hidden="false"]')) {
+  const stackIndex = openModalStack.lastIndexOf(id);
+  if (stackIndex !== -1) {
+    openModalStack.splice(stackIndex, 1);
+  }
+  activeModalId = openModalStack[openModalStack.length - 1] || null;
+  if (!openModalStack.length) {
     document.body.classList.remove('modal-open');
     if (restoreFocus && isVisibleElement(lastFocusedElement)) {
       lastFocusedElement.focus();
@@ -660,8 +967,34 @@ function isTaskFormDirty() {
 
 function setFormError(message) {
   const formError = byId('task-form-error');
-  formError.textContent = message;
-  formError.hidden = !message;
+  const normalizedMessage = normalizeUiMessage(message, 'Something went wrong.');
+  formError.textContent = normalizedMessage;
+  formError.hidden = !normalizedMessage;
+}
+
+function getTaskFormTextValues() {
+  return {
+    title: normalizeClientText(byId('edit-title').value),
+    description: normalizeClientText(byId('edit-desc').value)
+  };
+}
+
+function buildTaskFormPayload() {
+  const { title, description } = getTaskFormTextValues();
+  const priority = normalizeTaskPriority(byId('edit-priority').value);
+  return {
+    title,
+    description,
+    completed: byId('edit-completed').checked,
+    dueDate: byId('edit-due-date').value.trim(),
+    priority: priority || byId('edit-priority').value
+  };
+}
+
+function normalizeTaskPriority(value) {
+  const normalized = String(value ?? '').trim().toLowerCase();
+  if (!normalized) return 'medium';
+  return TASK_PRIORITIES.includes(normalized) ? normalized : null;
 }
 
 function setFormSubmitting(isSubmitting) {
@@ -670,13 +1003,23 @@ function setFormSubmitting(isSubmitting) {
 }
 
 function getTaskFormValidation() {
-  const title = byId('edit-title').value.trim();
-  const description = byId('edit-desc').value.trim();
+  const { title, description } = getTaskFormTextValues();
   if (!title && !description) return { ok: false, message: 'Title and description are required.' };
   if (!title) return { ok: false, message: 'Title is required.' };
   if (!description) return { ok: false, message: 'Description is required.' };
-  if (title.length > 120) return { ok: false, message: 'Title must be 120 characters or fewer.' };
-  if (description.length > 1200) return { ok: false, message: 'Description must be 1200 characters or fewer.' };
+  if (title.length > TASK_TITLE_MAX_LENGTH) {
+    return { ok: false, message: `Title must be ${TASK_TITLE_MAX_LENGTH} characters or fewer.` };
+  }
+  if (description.length > TASK_DESCRIPTION_MAX_LENGTH) {
+    return { ok: false, message: `Description must be ${TASK_DESCRIPTION_MAX_LENGTH} characters or fewer.` };
+  }
+  const dueDate = byId('edit-due-date').value.trim();
+  if (dueDate && (!DATE_ONLY_PATTERN.test(dueDate) || !isValidDateOnlyValue(dueDate))) {
+    return { ok: false, message: 'Invalid due date.' };
+  }
+  if (!normalizeTaskPriority(byId('edit-priority').value)) {
+    return { ok: false, message: 'Invalid priority.' };
+  }
   return { ok: true, message: '' };
 }
 
@@ -693,24 +1036,27 @@ function updateTaskFormState({ showErrors = false } = {}) {
 }
 
 function updateTaskFormCounters() {
-  const titleLength = byId('edit-title').value.length;
-  const descriptionLength = byId('edit-desc').value.length;
+  const { title, description } = getTaskFormTextValues();
+  const titleLength = title.length;
+  const descriptionLength = description.length;
   const titleCount = byId('title-count');
   const descriptionCount = byId('description-count');
-  titleCount.textContent = `${titleLength}/120`;
-  descriptionCount.textContent = `${descriptionLength}/1200`;
+  titleCount.textContent = `${titleLength}/${TASK_TITLE_MAX_LENGTH}`;
+  descriptionCount.textContent = `${descriptionLength}/${TASK_DESCRIPTION_MAX_LENGTH}`;
   titleCount.classList.toggle('near-limit', titleLength >= 100);
   descriptionCount.classList.toggle('near-limit', descriptionLength >= 1000);
   updateTaskFormState({ showErrors: Boolean(byId('task-form-error').textContent) });
 }
 
 function syncPriorityPicker() {
-  const value = byId('edit-priority').value || 'medium';
+  const value = normalizeTaskPriority(byId('edit-priority').value) || 'medium';
+  byId('edit-priority').value = value;
   document.querySelectorAll('.priority-option').forEach((button) => {
     const isActive = button.dataset.priority === value;
     button.classList.toggle('active', isActive);
     button.setAttribute('aria-pressed', String(isActive));
   });
+  updateTaskFormState({ showErrors: Boolean(byId('task-form-error').textContent) });
 }
 
 function showAuthModal(isSignup = false) {
@@ -725,19 +1071,22 @@ function showAuthModal(isSignup = false) {
   byId('auth-password').value = '';
   setAuthMessage('');
   updateAuthFormState();
-  showModal('auth-modal');
-  setTimeout(() => byId(isSignup ? 'auth-name' : 'auth-email').focus(), 100);
+  showModal('auth-modal', {
+    focusSelector: isSignup ? 'auth-name' : 'auth-email'
+  });
 }
 
 function closeAuthModal(options = {}) {
-  if (!authToken) return;
+  const canCloseAuthModal = options.closeWithoutToken === true || Boolean(authToken);
+  if (!canCloseAuthModal) return;
   hideModal('auth-modal', options);
 }
 
 function setAuthMessage(message, type = 'error') {
   const messageEl = byId('auth-error');
-  messageEl.textContent = message;
-  messageEl.hidden = !message;
+  const normalizedMessage = normalizeUiMessage(message, 'Something went wrong.');
+  messageEl.textContent = normalizedMessage;
+  messageEl.hidden = !normalizedMessage;
   messageEl.classList.toggle('success', type === 'success');
 }
 
@@ -746,14 +1095,31 @@ function setAuthSubmitting(isSubmitting) {
   updateAuthFormState();
 }
 
+function setDemoSubmitting(isSubmitting) {
+  isDemoSubmitting = isSubmitting;
+  const demoButton = byId('demo-login-btn');
+  demoButton.textContent = isSubmitting ? 'Loading demo...' : 'Use demo workspace';
+  updateAuthFormState();
+}
+
 function getAuthFormValidation() {
-  const name = byId('auth-name').value.trim();
+  const name = normalizeClientText(byId('auth-name').value);
   const email = byId('auth-email').value.trim();
   const password = byId('auth-password').value;
   if (isSignupMode && !name) return { ok: false, message: 'Name is required.' };
+  if (isSignupMode && name.length > AUTH_NAME_MAX_LENGTH) {
+    return { ok: false, message: `Name must be ${AUTH_NAME_MAX_LENGTH} characters or fewer.` };
+  }
   if (!email) return { ok: false, message: 'Email is required.' };
+  if (!EMAIL_VALIDATION_REGEX.test(email)) return { ok: false, message: 'Valid email required.' };
+  if (email.length > AUTH_EMAIL_MAX_LENGTH) return { ok: false, message: `Email must be ${AUTH_EMAIL_MAX_LENGTH} characters or fewer.` };
   if (!password) return { ok: false, message: 'Password is required.' };
-  if (password.length < 8) return { ok: false, message: 'Password must be at least 8 characters.' };
+  if (password.length < AUTH_PASSWORD_MIN_LENGTH) {
+    return { ok: false, message: `Password must be at least ${AUTH_PASSWORD_MIN_LENGTH} characters.` };
+  }
+  if (password.length > AUTH_PASSWORD_MAX_LENGTH) {
+    return { ok: false, message: `Password must be ${AUTH_PASSWORD_MAX_LENGTH} characters or fewer.` };
+  }
   return { ok: true, message: '' };
 }
 
@@ -761,8 +1127,8 @@ function updateAuthFormState() {
   const submitButton = byId('auth-submit-btn');
   const demoButton = byId('demo-login-btn');
   const validation = getAuthFormValidation();
-  submitButton.disabled = isAuthSubmitting || !validation.ok;
-  demoButton.disabled = isAuthSubmitting;
+  submitButton.disabled = isAuthSubmitting || isDemoSubmitting || !validation.ok;
+  demoButton.disabled = isAuthSubmitting || isDemoSubmitting;
   submitButton.textContent = isAuthSubmitting ? 'Working...' : isSignupMode ? 'Create account' : 'Log in';
 }
 
@@ -775,13 +1141,20 @@ function handleAuthInput() {
 }
 
 function setAuth(token, name, email) {
-  authToken = token;
-  currentName = name;
-  currentEmail = email;
-  setStoredAuth('token', token);
-  setStoredAuth('name', name);
-  setStoredAuth('email', email);
-  byId('user-info').textContent = `${name} (${email})`;
+  const normalizedToken = normalizeStoredAuthValue('token', token);
+  const normalizedName = normalizeStoredAuthValue('name', name);
+  const normalizedEmail = normalizeStoredAuthValue('email', email);
+  if (!normalizedToken || !normalizedName || !normalizedEmail) {
+    throwResponseError('Invalid authentication response.', 0);
+  }
+
+  authToken = normalizedToken;
+  currentName = normalizedName;
+  currentEmail = normalizedEmail;
+  setStoredAuth('token', normalizedToken);
+  setStoredAuth('name', normalizedName);
+  setStoredAuth('email', normalizedEmail);
+  byId('user-info').textContent = `${normalizedName} (${normalizedEmail})`;
   hideAuthButtons();
   closeAuthModal({ restoreFocus: false });
   fetchAndRenderTasks();
@@ -803,17 +1176,55 @@ function hideAuthButtons() {
 }
 
 function clearAuth() {
+  if (fetchController) {
+    fetchController.abort();
+    fetchController = null;
+  }
+  resetWorkspaceModals();
+  clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = null;
   authToken = null;
   currentName = null;
   currentEmail = null;
+  currentSearch = '';
+  currentFilter = 'all';
+  currentPriorityFilter = 'all';
+  currentSort = 'createdAt';
+  pendingScrollTaskId = null;
   removeStoredAuth('token');
   removeStoredAuth('name');
   removeStoredAuth('email');
   currentTasks = [];
   clearStats();
+  setTaskBoardBusy(false);
   document.querySelector('.outputData').innerHTML = '';
+  byId('search-input').value = '';
+  byId('filter-select').value = 'all';
+  byId('priority-filter-select').value = 'all';
+  byId('sort-select').value = 'createdAt';
+  syncControlState();
+  setSearchClearVisibility();
   clearFilterSortFeedback();
   showAuthButtons();
+}
+
+function resetWorkspaceModals() {
+  if (pendingDeleteResolve) {
+    pendingDeleteResolve(false);
+    pendingDeleteResolve = null;
+  }
+  if (pendingDiscardResolve) {
+    pendingDiscardResolve(false);
+    pendingDiscardResolve = null;
+  }
+  ['edit-modal', 'delete-modal', 'discard-modal'].forEach((id) => {
+    hideModal(id, { restoreFocus: false });
+  });
+  editingTaskId = null;
+  isEditMode = false;
+  taskFormInitialSnapshot = '';
+  setFormSubmitting(false);
+  setFormError('');
 }
 
 function checkAuth() {
@@ -828,15 +1239,7 @@ function checkAuth() {
 
 async function submitTaskForm(event) {
   event.preventDefault();
-  const title = byId('edit-title').value.trim();
-  const description = byId('edit-desc').value.trim();
-  const payload = {
-    title,
-    description,
-    completed: byId('edit-completed').checked,
-    dueDate: byId('edit-due-date').value,
-    priority: byId('edit-priority').value
-  };
+  const payload = buildTaskFormPayload();
 
   const validation = getTaskFormValidation();
   if (!validation.ok) {
@@ -855,11 +1258,16 @@ async function submitTaskForm(event) {
       method,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
-    }).then(parseJsonResponse);
+    }).then((response) => parseJsonResponse(response, { clearOnUnauthorized: false }));
     closeEditModal({ force: true });
     await fetchAndRenderTasks();
     showToast(method === 'POST' ? 'Task created.' : 'Task updated.');
   } catch (err) {
+    if (err.status === 401) {
+      handleUnauthorizedResponse();
+      setFormError('Please log in again before saving this task.');
+      return;
+    }
     setFormError(err.message || 'Failed to save task.');
   } finally {
     setFormSubmitting(false);
@@ -869,7 +1277,7 @@ async function submitTaskForm(event) {
 async function submitAuthForm(event) {
   event.preventDefault();
   const isSignup = isSignupMode;
-  const name = isSignup ? byId('auth-name').value.trim() : undefined;
+  const name = isSignup ? normalizeClientText(byId('auth-name').value) : undefined;
   const email = byId('auth-email').value.trim();
   const password = byId('auth-password').value;
   const validation = getAuthFormValidation();
@@ -884,11 +1292,13 @@ async function submitAuthForm(event) {
     const data = await fetch(`${API_BASE}/${isSignup ? 'signup' : 'login'}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'omit',
       body: JSON.stringify(isSignup ? { name, email, password } : { email, password })
-    }).then(parseJsonResponse);
+    }).then((response) => parseJsonResponse(response, { clearOnUnauthorized: false }));
 
     if (isSignup) {
       showAuthModal(false);
+      byId('auth-email').value = email;
       setAuthMessage('Signup successful. Please log in.', 'success');
     } else {
       setAuth(data.token, data.name, data.email);
@@ -901,19 +1311,17 @@ async function submitAuthForm(event) {
 }
 
 async function loginDemoWorkspace() {
-  const demoButton = byId('demo-login-btn');
-  demoButton.disabled = true;
-  demoButton.textContent = 'Loading demo...';
+  setDemoSubmitting(true);
   setAuthMessage('');
   try {
-    const data = await fetch(`${API_BASE}/demo-login`, { method: 'POST' }).then(parseJsonResponse);
+    const data = await fetch(`${API_BASE}/demo-login`, { method: 'POST', credentials: 'omit' })
+      .then((response) => parseJsonResponse(response, { clearOnUnauthorized: false }));
     setAuth(data.token, data.name, data.email);
     showToast('Demo workspace loaded.');
   } catch (err) {
     setAuthMessage(err.message || 'Unable to load demo workspace.');
   } finally {
-    demoButton.disabled = false;
-    demoButton.textContent = 'Use demo workspace';
+    setDemoSubmitting(false);
   }
 }
 
@@ -964,8 +1372,14 @@ async function restoreDeletedTask(task) {
   }
 }
 
+function getTaskCardById(id) {
+  const taskId = normalizePositiveId(id);
+  if (taskId === null) return null;
+  return document.querySelector(`[data-task-id="${taskId}"]`);
+}
+
 function setTaskActionPending(id, isPending) {
-  const card = document.querySelector(`[data-task-id="${id}"]`);
+  const card = getTaskCardById(id);
   if (!card) return;
   card.classList.toggle('is-pending', isPending);
   card.setAttribute('aria-busy', String(isPending));
@@ -975,7 +1389,7 @@ function setTaskActionPending(id, isPending) {
 }
 
 function scrollToTask(id) {
-  const card = document.querySelector(`[data-task-id="${id}"]`);
+  const card = getTaskCardById(id);
   if (!card) return false;
   card.scrollIntoView({ behavior: 'smooth', block: 'center' });
   card.focus({ preventScroll: true });
@@ -1003,8 +1417,7 @@ async function jumpToFocusTask() {
 
 function requestDeleteConfirmation(title) {
   byId('delete-modal-description').textContent = `Remove "${title}" from this workspace?`;
-  showModal('delete-modal');
-  setTimeout(() => byId('cancel-delete-btn').focus(), 80);
+  showModal('delete-modal', { focusSelector: 'cancel-delete-btn' });
   return new Promise((resolve) => {
     pendingDeleteResolve = resolve;
   });
@@ -1020,8 +1433,7 @@ function closeDeleteModal(confirmed = false) {
 
 function requestDiscardConfirmation() {
   if (pendingDiscardResolve) return Promise.resolve(false);
-  showModal('discard-modal');
-  setTimeout(() => byId('cancel-discard-btn').focus(), 80);
+  showModal('discard-modal', { focusSelector: 'cancel-discard-btn' });
   return new Promise((resolve) => {
     pendingDiscardResolve = resolve;
   });
@@ -1033,12 +1445,14 @@ function closeDiscardModal(confirmed = false) {
     pendingDiscardResolve = null;
   }
   hideModal('discard-modal', { restoreFocus: false });
+  if (!confirmed && byId('edit-modal').getAttribute('aria-hidden') === 'false') {
+    showModal('edit-modal', { focusSelector: 'edit-title' });
+  }
 }
 
 function reactivateEditModal() {
   if (byId('edit-modal').getAttribute('aria-hidden') !== 'false') return;
-  activeModalId = 'edit-modal';
-  byId('close-modal').focus();
+  showModal('edit-modal', { focusSelector: 'edit-title' });
 }
 
 function updateFilterSortFeedback() {
@@ -1054,9 +1468,13 @@ function updateFilterSortFeedback() {
   }
 
   const parts = [];
-  if (currentSearch.trim()) {
+  const search = normalizeSearchQuery(currentSearch);
+  const filter = normalizeStatusFilter(currentFilter);
+  const priorityFilter = normalizePriorityFilter(currentPriorityFilter);
+  const sort = normalizeTaskSort(currentSort);
+  if (search) {
     parts.push({
-      text: `Search: "${currentSearch.trim()}"`,
+      text: `Search: "${search}"`,
       clear() {
         currentSearch = '';
         byId('search-input').value = '';
@@ -1064,9 +1482,9 @@ function updateFilterSortFeedback() {
       }
     });
   }
-  if (currentFilter !== 'all') {
+  if (filter !== 'all') {
     parts.push({
-      text: `Status: ${formatFilterLabel(currentFilter)}`,
+      text: `Status: ${formatFilterLabel(filter)}`,
       clear() {
         currentFilter = 'all';
         byId('filter-select').value = 'all';
@@ -1074,18 +1492,18 @@ function updateFilterSortFeedback() {
       }
     });
   }
-  if (currentPriorityFilter !== 'all') {
+  if (priorityFilter !== 'all') {
     parts.push({
-      text: `Priority: ${capitalize(currentPriorityFilter)}`,
+      text: `Priority: ${capitalize(priorityFilter)}`,
       clear() {
         currentPriorityFilter = 'all';
         byId('priority-filter-select').value = 'all';
       }
     });
   }
-  if (currentSort !== 'createdAt') {
+  if (sort !== 'createdAt') {
     parts.push({
-      text: `Sort: ${byId('sort-select').selectedOptions[0].text}`,
+      text: `Sort: ${getSortLabel(sort)}`,
       clear() {
         currentSort = 'createdAt';
         byId('sort-select').value = 'createdAt';
@@ -1127,10 +1545,10 @@ function clearFilterSortFeedback() {
 
 function hasActiveFilters() {
   return Boolean(
-    currentSearch.trim() ||
-    currentFilter !== 'all' ||
-    currentPriorityFilter !== 'all' ||
-    currentSort !== 'createdAt'
+    normalizeSearchQuery(currentSearch) ||
+    normalizeStatusFilter(currentFilter) !== 'all' ||
+    normalizePriorityFilter(currentPriorityFilter) !== 'all' ||
+    normalizeTaskSort(currentSort) !== 'createdAt'
   );
 }
 
@@ -1163,14 +1581,14 @@ function exportCurrentTasks() {
   currentTasks.forEach((task) => {
     rows.push([
       task.id,
-      csvCell(task.title),
-      csvCell(task.description),
+      task.title,
+      task.description,
       task.completed ? 'yes' : 'no',
       task.priority || 'medium',
       task.dueDate || '',
       task.createdAt || '',
       task.updatedAt || ''
-    ].join(','));
+    ].map(csvCell).join(','));
   });
 
   const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
@@ -1187,7 +1605,7 @@ function exportCurrentTasks() {
 
 function csvCell(value) {
   const text = String(value ?? '');
-  const safeText = /^[=+\-@]/.test(text) ? `'${text}` : text;
+  const safeText = (/^[=+\-@]/.test(text) || /^\s/.test(text)) ? `'${text}` : text;
   return `"${safeText.replace(/"/g, '""')}"`;
 }
 
@@ -1207,8 +1625,8 @@ function clearFilters() {
 }
 
 function setStatusFilter(value) {
-  currentFilter = value;
-  byId('filter-select').value = value;
+  currentFilter = normalizeStatusFilter(value);
+  byId('filter-select').value = currentFilter;
   syncControlState();
   fetchAndRenderTasks();
 }
@@ -1221,6 +1639,12 @@ function setViewMode(value) {
 }
 
 function syncControlState() {
+  currentFilter = normalizeStatusFilter(currentFilter);
+  currentPriorityFilter = normalizePriorityFilter(currentPriorityFilter);
+  currentSort = normalizeTaskSort(currentSort);
+  byId('filter-select').value = currentFilter;
+  byId('priority-filter-select').value = currentPriorityFilter;
+  byId('sort-select').value = currentSort;
   document.querySelectorAll('.status-tab').forEach((button) => {
     const isActive = button.dataset.filter === currentFilter;
     button.classList.toggle('active', isActive);
@@ -1248,7 +1672,7 @@ function syncControlState() {
 
 function setSearchClearVisibility() {
   const button = document.querySelector('.search-clear-btn');
-  if (button) button.hidden = !byId('search-input').value.trim();
+  if (button) button.hidden = !normalizeSearchQuery(byId('search-input').value);
   updateToolbarAvailability();
 }
 
@@ -1293,7 +1717,8 @@ function wireEvents() {
   };
 
   byId('search-input').oninput = (event) => {
-    currentSearch = event.target.value;
+    currentSearch = normalizeSearchQuery(event.target.value);
+    if (event.target.value !== currentSearch) event.target.value = currentSearch;
     setSearchClearVisibility();
     scheduleFetchAndRenderTasks();
   };
@@ -1307,12 +1732,14 @@ function wireEvents() {
     button.onclick = () => setStatusFilter(button.dataset.filter);
   });
   byId('priority-filter-select').onchange = (event) => {
-    currentPriorityFilter = event.target.value;
+    currentPriorityFilter = normalizePriorityFilter(event.target.value);
+    byId('priority-filter-select').value = currentPriorityFilter;
     syncControlState();
     fetchAndRenderTasks();
   };
   byId('sort-select').onchange = (event) => {
-    currentSort = event.target.value;
+    currentSort = normalizeTaskSort(event.target.value);
+    byId('sort-select').value = currentSort;
     fetchAndRenderTasks();
   };
   byId('clear-filters-btn').onclick = clearFilters;
@@ -1321,9 +1748,10 @@ function wireEvents() {
   byId('view-list-btn').onclick = () => setViewMode('list');
   document.querySelectorAll('.priority-segment').forEach((button) => {
     button.onclick = () => {
-      currentPriorityFilter = currentPriorityFilter === button.dataset.priorityFilter
+      const priorityFilter = normalizePriorityFilter(button.dataset.priorityFilter);
+      currentPriorityFilter = currentPriorityFilter === priorityFilter
         ? 'all'
-        : button.dataset.priorityFilter;
+        : priorityFilter;
       byId('priority-filter-select').value = currentPriorityFilter;
       syncControlState();
       fetchAndRenderTasks();
@@ -1353,7 +1781,7 @@ function wireEvents() {
       if (activeModalId === 'discard-modal') closeDiscardModal(false);
       else if (activeModalId === 'delete-modal') closeDeleteModal(false);
       else if (activeModalId === 'edit-modal') closeEditModal();
-      else if (activeModalId === 'auth-modal') closeAuthModal();
+      else if (activeModalId === 'auth-modal') closeAuthModal({ closeWithoutToken: true });
       return;
     }
     if (activeModalId || !authToken || isTypingTarget(document.activeElement)) return;
@@ -1369,7 +1797,7 @@ function wireEvents() {
 
   window.addEventListener('click', (event) => {
     if (event.target === byId('edit-modal') || event.target.closest('#edit-modal .modal-overlay')) closeEditModal();
-    if (event.target === byId('auth-modal') || event.target.closest('#auth-modal .modal-overlay')) closeAuthModal();
+    if (event.target === byId('auth-modal') || event.target.closest('#auth-modal .modal-overlay')) closeAuthModal({ closeWithoutToken: true });
     if (event.target === byId('delete-modal') || event.target.closest('#delete-modal .modal-overlay')) closeDeleteModal(false);
     if (event.target === byId('discard-modal') || event.target.closest('#discard-modal .modal-overlay')) closeDiscardModal(false);
   });
