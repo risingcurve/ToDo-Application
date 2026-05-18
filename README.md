@@ -1,90 +1,128 @@
-# Pro To-Do Application
+# RisingCurve Tasks
 
-A modern, full-featured To-Do application built with Node.js, Express, and a beautiful HTML/CSS frontend. This project is perfect for beginners and open source contributors who want to learn about full-stack web development without a database—data is stored in JSON files for simplicity.
+RisingCurve Tasks is a focused workspace for planning, prioritizing, and demonstrating task flow. It uses a small Express API, a vanilla JavaScript frontend, and pluggable local storage: JSON for quick development or SQLite for safer single-node deployments.
 
-## 🚀 Features
-- User authentication (Sign Up & Login with Name, Email, Password)
-- Session management (shows who is logged in)
-- Add, edit, delete, and toggle completion of to-dos
-- Each user has their own to-do list
-- Responsive, modern UI with floating labels and glassmorphism
-- Search, filter, and sort todos
-- All data stored in JSON files (no database required)
-- Clean code, easy to extend and contribute
+## Features
+- Account signup, login, logout, expiring sessions, and PBKDF2 password hashing
+- Rate-limited auth endpoints and production-safe demo workspace behavior
+- Task create, edit, delete, completion toggle, search, sort, and filtering
+- Priority, due date, overdue detection, summary metrics, and completion progress
+- Grid/list task views with responsive controls and accessible modals
+- CSV export for the currently visible task set
+- Self-contained UI assets with no external font or icon CDN dependency
 
-## 🛠️ Tech Stack
-- **Frontend:** HTML, CSS (Poppins font, glassmorphism, responsive design), Vanilla JS
-- **Backend:** Node.js, Express.js, CORS
-- **Other:**
-  - Data storage: JSON files (`users.json`, `todos.json`, `sessions.json`)
-  - Dev tools: nodemon, supertest
+## Stack
+- Frontend: HTML, CSS, vanilla JavaScript
+- Backend: Node.js, Express, CORS
+- Storage: pluggable JSON or SQLite storage
+- Verification: `node:test`, Supertest, static UI smoke checks
 
-## 📸 Project Glimpse
-<img width="1907" height="906" alt="image" src="https://github.com/user-attachments/assets/c5f032d9-553b-4f91-97b2-d1180c301b75" />
-<img width="1907" height="906" alt="image" src="https://github.com/user-attachments/assets/7aa8098e-6664-4273-bd54-ae32bd852732" />
-<img width="1907" height="906" alt="image" src="https://github.com/user-attachments/assets/34f74594-7d5c-4c85-85b2-50ef5e60ddb9" />
-<img width="1907" height="906" alt="image" src="https://github.com/user-attachments/assets/1fdc2b48-3263-4a63-9d2e-467ff7a0e3f7" />
+## Getting Started
+Use Node.js 20 or newer.
 
+Install dependencies:
 
+```bash
+npm install
+```
 
+Start the app:
 
+```bash
+npm start
+```
 
-## 📦 Getting Started
+Open `http://localhost:3000`, then use the demo workspace or create a local account.
 
-### Prerequisites
-- [Node.js](https://nodejs.org/) (v14 or higher recommended)
-- npm (comes with Node.js)
+Run tests:
 
-### Setup Instructions
-1. **Fork this repo** or **Download ZIP**.
-2. Open the folder in your favorite code editor.
-3. Install dependencies:
-   ```bash
-   npm install
-   ```
-4. Start the server:
-   ```bash
-   npm start
-   ```
-5. Open your browser and go to [http://localhost:3000](http://localhost:3000)
+```bash
+npm test
+```
 
-## ✨ Usage
-- **Sign Up:** Register with your name, email, and password.
-- **Login:** Use your email and password to log in.
-- **Manage To-Dos:** Add, edit, delete, and mark to-dos as complete/incomplete.
-- **Search/Filter/Sort:** Use the controls to find and organize your tasks.
-- **Session:** The app shows who is logged in in the header.
+Run with the production-oriented SQLite defaults:
 
-## 🤝 Contributing
-We welcome contributions! To get started:
-1. Fork the repository.
-2. Create a new branch: `git checkout -b feature/your-feature-name`
-3. Make your changes and commit: `git commit -m 'Add some feature'`
-4. Push to your fork: `git push origin feature/your-feature-name`
-5. Open a Pull Request describing your changes.
+```bash
+NODE_ENV=production STORAGE_DRIVER=sqlite ENABLE_DEMO=false npm start
+```
 
-**Contribution Guidelines:**
-- Write clean, readable code and add comments where helpful.
-- Update documentation as needed.
-- For major changes, open an issue first to discuss what you’d like to change.
-- Be respectful and constructive in code reviews and discussions.
+## Runtime Configuration
+Use `.env.example` as a reference for shell variables or your process manager.
 
-## 🧑‍💻 Author
-- **Abhinav Kumar Arya** ([itzabhinavarya](https://github.com/itzabhinavarya))
+- `PORT`: server port. Defaults to `3000`.
+- `DATA_DIR`: base runtime data directory for JSON files and the default SQLite database. Defaults to ignored `data/`.
+- `STORAGE_DRIVER`: `json` or `sqlite`. Defaults to `json` for backwards-compatible local development.
+- `SQLITE_PATH`: SQLite database path when `STORAGE_DRIVER=sqlite`. Defaults to `DATA_DIR/risingcurve.sqlite`.
+- `SESSION_TTL_MS`: session lifetime in milliseconds. Defaults to 24 hours.
+- `SESSION_CLEANUP_INTERVAL_MS`: interval for pruning expired sessions. Defaults to 1 hour and is clamped to at least 5 minutes.
+- `AUTH_RATE_LIMIT_MAX`: max attempts per auth endpoint per window. Defaults to `30`.
+- `AUTH_RATE_LIMIT_WINDOW_MS`: auth rate-limit window in milliseconds. Defaults to 15 minutes.
+- `TRUST_PROXY`: enables Express proxy trust for deployments behind a trusted reverse proxy. Set to `true`, a hop count, or an Express trust proxy subnet value only when proxy headers are controlled by your infrastructure.
+- `ENABLE_DEMO`: set to `false` to disable demo login locally. Demo login is disabled by default when `NODE_ENV=production`.
+- `ALLOWED_ORIGINS`: comma-separated CORS allowlist for production API access.
 
-## 📄 License
-This project is licensed under the ISC License. See the [LICENSE](LICENSE) file for details.
+Numeric settings must be base-10 positive safe integers. `PORT` must also be within `1-65535`. Unsafe, fractional, non-decimal, out-of-range, or timer-overflowing values fall back to the defaults.
+`ALLOWED_ORIGINS` entries are normalized to URL origins, so trailing paths or slashes are ignored and invalid entries are skipped.
 
-## 🔮 Future Scope
-- Add persistent database support (MongoDB, PostgreSQL, etc.)
-- Add user profile and password reset features
-- Add due dates, reminders, and notifications
-- Add drag-and-drop for task reordering
-- Add mobile app (React Native or Flutter)
-- Add dark mode and more themes
-- Add unit and integration tests
-- Add deployment scripts for cloud platforms
+The root-level `users.json`, `sessions.json`, and `tasks.json` files are sanitized placeholders. Runtime JSON data is written only under ignored `data/`. When `STORAGE_DRIVER=sqlite`, users, tasks, and sessions are persisted in normalized SQLite tables under `SQLITE_PATH`. For revenue-bearing deployments, use SQLite as a safer single-node step before moving to Postgres.
 
-## ⭐️ Star this repo if you found it helpful!
+## Docker
+Build the image:
 
-Happy coding! 🌟
+```bash
+docker build -t risingcurve-tasks .
+```
+
+Run it with durable app data:
+
+```bash
+docker run --rm -p 3000:3000 \
+  -v risingcurve-data:/app/data \
+  -e ALLOWED_ORIGINS=https://your-domain.example \
+  risingcurve-tasks
+```
+
+The Docker image defaults to `NODE_ENV=production`, `STORAGE_DRIVER=sqlite`, `SQLITE_PATH=/app/data/risingcurve.sqlite`, and `ENABLE_DEMO=false`.
+
+## SQLite Maintenance
+Create a consistent SQLite backup from `SQLITE_PATH`:
+
+```bash
+npm run backup:sqlite
+```
+
+Verify a backup before relying on it:
+
+```bash
+npm run verify:sqlite -- backups/risingcurve-2026-05-14T120000Z.sqlite
+```
+
+Restore into the configured `SQLITE_PATH`:
+
+```bash
+npm run restore:sqlite -- backups/risingcurve-2026-05-14T120000Z.sqlite --force
+```
+
+Restore refuses to overwrite an existing database unless `--force` or `RESTORE_OVERWRITE=true` is provided. When forced, it first saves the existing target as a `.pre-restore-*.bak` file.
+
+## CI
+`.github/workflows/ci.yml` runs `npm ci`, `npm test`, and `npm audit` on Node.js 20 and 22 for pushes to `main` and pull requests.
+
+## API Surface
+- `GET /health`
+- `POST /signup`
+- `POST /login`
+- `POST /logout`
+- `POST /demo-login`
+- `GET /tasks`
+- `GET /tasks/stats`
+- `GET /tasks/:id`
+- `POST /tasks`
+- `PUT /tasks/:id`
+- `PATCH /tasks/:id/toggle`
+- `DELETE /tasks/:id`
+
+Task write payloads accept `dueDate` as empty, `null`, `YYYY-MM-DD`, or an ISO 8601 datetime with a timezone such as `2026-05-09T09:00:00.000Z`. Ambiguous natural-language date strings are rejected.
+
+## Project Notes
+This prototype is intentionally dependency-light and keeps persistence local for fast demos. SQLite is available through the storage adapter for safer single-node persistence; for multi-instance production use, replace it with Postgres, move sessions into a durable shared store, and serve behind HTTPS with a production CORS allowlist.

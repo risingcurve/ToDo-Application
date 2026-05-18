@@ -1,21 +1,29 @@
 {
-  "name": "02-nodejs",
+  "name": "risingcurve-tasks",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "A focused task workspace prototype for RisingCurve.",
+  "main": "taskServer.js",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
-    "start": "nodemon todoServer.js"
+    "start": "node taskServer.js",
+    "dev": "nodemon taskServer.js",
+    "test": "node --test test/*.test.js",
+    "backup:sqlite": "node scripts/backup-sqlite.js",
+    "verify:sqlite": "node scripts/verify-sqlite-backup.js",
+    "restore:sqlite": "node scripts/restore-sqlite.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "devDependencies": {
     "nodemon": "^3.0.1",
-    "supertest": "^6.3.3"
+    "supertest": "^7.2.2"
   },
   "dependencies": {
+    "better-sqlite3": "^12.10.0",
     "cors": "^2.8.5",
-    "express": "^4.18.2",
-    "uuid": "^9.0.0"
+    "express": "^4.18.2"
   }
 }

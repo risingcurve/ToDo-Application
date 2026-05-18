@@ -1,0 +1,16 @@
+.git
+.github
+node_modules
+data
+backups
+nodebb
+.env
+.env.*
+!.env.example
+npm-debug.log*
+coverage
+*.local
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
