@@ -84,6 +84,8 @@ docker run --rm -p 3000:3000 \
 
 The Docker image defaults to `NODE_ENV=production`, `STORAGE_DRIVER=sqlite`, `SQLITE_PATH=/app/data/risingcurve.sqlite`, and `ENABLE_DEMO=false`.
 
+For another-machine Docker Compose deployment, see [docs/DOCKER_DEPLOYMENT.md](docs/DOCKER_DEPLOYMENT.md).
+
 ## SQLite Maintenance
 Create a consistent SQLite backup from `SQLITE_PATH`:
 

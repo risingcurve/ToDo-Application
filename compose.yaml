@@ -1,0 +1,28 @@
+name: risingcurve-tasks
+
+services:
+  app:
+    build:
+      context: .
+    image: risingcurve-tasks:latest
+    container_name: risingcurve-tasks
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      STORAGE_DRIVER: sqlite
+      DATA_DIR: /app/data
+      SQLITE_PATH: /app/data/risingcurve.sqlite
+      ENABLE_DEMO: "false"
+    ports:
+      # Keep private by default. Put Nginx/Caddy in front of this.
+      # For direct LAN/public testing, change to "0.0.0.0:3000:3000".
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - risingcurve-data:/app/data
+
+volumes:
+  risingcurve-data:
+    name: risingcurve-tasks-data
